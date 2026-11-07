@@ -116,6 +116,48 @@ class LinkDragTests(QtCase):
                 self.assertEqual(Path(CreateObject("WScript.Shell", dynamic=True).CreateShortcut(str(link)).TargetPath), incoming)
                 self.assertEqual(incoming.read_text(), "contents")
 
+    def test_select_mode_clicks_toggle_without_modifiers_and_restore(self):
+        root = self.root / "select-clicks"
+        root.mkdir()
+        for name in ("one.txt", "two.txt", "three.txt"):
+            (root / name).write_text(name)
+        settings_path = str(self.root / "select-clicks.ini")
+        settings = QSettings(settings_path, QSettings.Format.IniFormat)
+        settings.setValue("interaction/select_mode", True)
+        settings.sync()
+        window = ExplorerWindow(str(root), image_result, preferences=FolderPreferences(
+            QSettings(settings_path, QSettings.Format.IniFormat)))
+        window.show()
+        self.addCleanup(window.close)
+        self.wait_for(lambda: window.current_path == str(root) and not window.pending_restore)
+        self.wait_for(lambda: window.model.rowCount(window.details.rootIndex()) == 3)
+        self.assertTrue(window.select_mode.isChecked())
+        for view in (window.details, window.grid):
+            window.switch_view(view)
+            self.wait_for(lambda: not window.pending_restore)
+            window.selection.clearSelection()
+            indexes = [window.model.index(row, 0, view.rootIndex()) for row in range(3)]
+
+            def click(row):
+                view.scrollTo(indexes[row])
+                point = view.visualRect(indexes[row]).center()
+                self.assertEqual(view.indexAt(point), indexes[row])
+                QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=point)
+
+            click(0)
+            click(1)
+            self.assertEqual(window.selection.selectedRows(), indexes[:2])
+            click(0)
+            self.assertEqual(window.selection.selectedRows(), indexes[1:2])
+            click(2)
+            self.assertEqual(window.selection.selectedRows(), indexes[1:])
+            window.select_mode.setChecked(False)
+            click(0)
+            self.assertEqual(window.selection.selectedRows(), indexes[:1])
+            window.select_mode.setChecked(True)
+            click(2)
+            self.assertEqual(window.selection.selectedRows(), [indexes[0], indexes[2]])
+
     def test_select_toggle_controls_native_move_drags_and_preserves_batch(self):
         root = self.root / "select-toggle"
         root.mkdir()
@@ -135,9 +177,10 @@ class LinkDragTests(QtCase):
                 window.select_mode.setChecked(selecting)
                 window.selection.clearSelection()
                 indexes = [window.model.index(row, 0, view.rootIndex()) for row in range(3)]
-                for index in indexes[:2]:
-                    window.selection.select(index, QItemSelectionModel.SelectionFlag.Select
-                                             | QItemSelectionModel.SelectionFlag.Rows)
+                if not selecting:
+                    for index in indexes[:2]:
+                        window.selection.select(index, QItemSelectionModel.SelectionFlag.Select
+                                                 | QItemSelectionModel.SelectionFlag.Rows)
                 point = view.visualRect(indexes[0]).center()
                 end = view.visualRect(indexes[2]).center()
                 with patch("filevoyager.link_drag.QDrag.exec", return_value=Qt.DropAction.IgnoreAction) as execute:

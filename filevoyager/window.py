@@ -364,10 +364,12 @@ class ExplorerWindow(QMainWindow):
         toolbar.setMovable(False)
         self.addToolBar(toolbar)
         self.select_mode = QCheckBox("Select")
-        self.select_mode.setToolTip("On: drag to select items. Off: drag items to move them. Alt-drag creates shortcuts.")
+        self.select_mode.setToolTip(
+            "On: click to toggle individual selections without holding keys; drag to select. "
+            "Off: click to replace selection; drag items to move them. Alt-drag creates shortcuts.")
         self.select_mode.setChecked(self.preferences.settings.value("interaction/select_mode", False, type=bool))
-        self.select_mode.toggled.connect(lambda checked: self.preferences.settings.setValue(
-            "interaction/select_mode", checked))
+        self.select_mode.toggled.connect(self.set_select_mode)
+        self.set_select_mode(self.select_mode.isChecked())
         toolbar.addWidget(self.select_mode)
         toolbar.addSeparator()
         self.pack_action = toolbar.addAction("Pack to Folder…", self.show_pack_dialog)
@@ -382,6 +384,13 @@ class ExplorerWindow(QMainWindow):
             "Move nested files into each selected folder and remove its emptied subfolders")
         self.selection.selectionChanged.connect(self.update_item_actions)
         self.update_item_actions()
+
+    def set_select_mode(self, checked):
+        mode = (QAbstractItemView.SelectionMode.MultiSelection if checked
+                else QAbstractItemView.SelectionMode.ExtendedSelection)
+        for view in (self.details, self.grid):
+            view.setSelectionMode(mode)
+        self.preferences.settings.setValue("interaction/select_mode", checked)
 
     def update_item_actions(self, *args):
         available = self.action_future is None and self.selection.hasSelection()
