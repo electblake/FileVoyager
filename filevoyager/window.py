@@ -59,6 +59,7 @@ class ExplorerWindow(QMainWindow):
         self.shortcuts_dialog = None
         self.folder_state = None
         self.pending_restore = False
+        self.pack_anchor = None
         self.restore_timer = QTimer(self)
         self.restore_timer.setSingleShot(True)
         self.restore_timer.timeout.connect(self.restore_scroll)
@@ -467,11 +468,18 @@ class ExplorerWindow(QMainWindow):
             dialog.folder_name.selectAll()
         dialog.accepted.connect(lambda: settings.setValue(
             "actions/pack_folder_name", dialog.folder_name.text()))
-        dialog.accepted.connect(lambda: self.start_item_action(
-            "Packing selected items…", pack_to_folder, paths,
-            parent / dialog.folder_name.text(), dialog.copy_mode.isChecked(),
-            self.folder_merge.ask,
-            refresh_paths=(parent, *paths, parent / dialog.folder_name.text())))
+
+        def start_pack():
+            destination = parent / dialog.folder_name.text()
+            copy = dialog.copy_mode.isChecked()
+            if not copy and parent == Path(self.current_path) and not self.pending_restore:
+                self.capture_scroll()
+                self.pack_anchor = self.capture_pack_anchor(paths)
+            self.start_item_action("Packing selected items…", pack_to_folder, paths,
+                                   destination, copy, self.folder_merge.ask,
+                                   refresh_paths=(parent, *paths, destination))
+
+        dialog.accepted.connect(start_pack)
         dialog.open()
 
     def show_join_dialog(self, *, paths=None):
@@ -505,6 +513,30 @@ class ExplorerWindow(QMainWindow):
         self.start_item_action("Merging folders…", self.folder_merge.merge, source, destination,
                                refresh_paths=(Path(source).parent, destination))
 
+    def capture_pack_anchor(self, paths):
+        view = self.views.currentWidget()
+        root = view.rootIndex()
+        if view is self.grid:
+            visible = view.candidate_rows()
+            if not visible:
+                return None
+            first = visible[0]
+        else:
+            first = view.rowAt(0)
+        # Use the view's scroll units: pixels in Grid, rows in Details.
+        moving = set(paths)
+        for row in range(first, self.model.rowCount(root)):
+            index = self.model.index(row, 0, root)
+            path = self.files.filePath(self.model.mapToSource(index))
+            if Path(path) not in moving:
+                if view.visualRect(index).top() >= view.viewport().height():
+                    # The entire viewport moved. Put the next item at the top.
+                    index = self.model.index(first, 0, root)
+                offset = view.visualRect(index).top() if view is self.grid else index.row() - first
+                return path, offset
+        # The move includes the end of the listing.
+        return None, 0
+
     def start_item_action(self, label, operation, *args, refresh_paths):
         self.action_refresh_paths = {path_key(path) for path in refresh_paths}
         self.files.setReadOnly(True)
@@ -526,6 +558,8 @@ class ExplorerWindow(QMainWindow):
         self.files.setReadOnly(False)
         self.update_item_actions()
         result, refresh_paths = future.result()
+        if result is not None:
+            self.pack_anchor = None
         self.file_clipboard.finish()
         for key in self.action_refresh_paths - refresh_paths:
             if key in self.files.recent:
@@ -575,6 +609,7 @@ class ExplorerWindow(QMainWindow):
         self.start_navigation()
 
     def apply_directory(self, path, history_position, media_folder):
+        self.pack_anchor = None
         self.save_folder_state()
         self.restore_timer.stop()
         self.thumbnails.set_enabled(False)
@@ -636,6 +671,7 @@ class ExplorerWindow(QMainWindow):
             self.navigate(path)
 
     def switch_view(self, view):
+        self.pack_anchor = None
         self.capture_scroll()
         self.folder_state["view"] = "grid" if view is self.grid else "details"
         self.pending_restore = True
@@ -652,6 +688,9 @@ class ExplorerWindow(QMainWindow):
 
     def directory_loaded(self, path):
         if QDir.cleanPath(path) == QDir.cleanPath(self.current_path):
+            if (self.pack_anchor is not None and self.action_future is None
+                    and self.files.current not in self.files.pending):
+                self.pending_restore = True
             self.update_status()
             self.update_preview_selection()
             self.thumbnails.schedule()
@@ -690,6 +729,17 @@ class ExplorerWindow(QMainWindow):
             return
         view = self.views.currentWidget()
         vertical, horizontal = self.folder_state[self.folder_state["view"]]
+        if self.pack_anchor is not None:
+            path, offset = self.pack_anchor
+            self.pack_anchor = None
+            if path is None:
+                vertical = view.verticalScrollBar().maximum()
+            else:
+                index = self.model.mapFromSource(self.files.index(path))
+                if view is self.grid:
+                    vertical = view.verticalScrollBar().value() + view.visualRect(index).top() - offset
+                else:
+                    vertical = index.row() - offset
         # Qt clamps positions when a folder has shrunk since the saved visit.
         view.verticalScrollBar().setValue(vertical)
         view.horizontalScrollBar().setValue(horizontal)
