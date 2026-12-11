@@ -3,7 +3,7 @@ name: release-this
 description: Prepare or publish a FileVoyager Windows release on GitHub, including SemVer, changelog, Setup executable and SHA-256. Use $build-this for installer-only requests.
 ---
 
-# Release FileVoyager
+# Release This
 
 Work in PowerShell 7 from the repository root. Stop at the requested scope. Only push and publish when the user has requested a GitHub release. Stop on failure and report any completed remote steps. Never move an existing tag or overwrite release assets.
 
