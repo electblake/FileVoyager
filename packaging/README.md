@@ -13,7 +13,7 @@ uv run --locked python -m unittest discover -s tests -v
 uv run python packaging\build.py 'C:\Users\shoji\AppData\Local\Programs\Inno Setup 6\ISCC.exe'
 ```
 
-Supply the actual installed compiler path. `pyproject.toml` supplies the wheel and installer version. `uv.lock` supplies all runtime versions and hashes. `uv export --locked` generates the installer requirements. The bootstrap zipapp contains only the installation script, platformdirs, and its license. Build products are ignored by Git. The output is `dist/installer/FileVoyager-Windows-x64-Setup-0.4.5.exe`.
+Supply the actual installed compiler path. `pyproject.toml` supplies the wheel and installer version. `uv.lock` supplies all runtime versions and hashes. `uv export --locked` generates the installer requirements. The bootstrap zipapp contains only the installation script, platformdirs, and its license. Build products are ignored by Git. The output is `dist/installer/FileVoyager-Windows-x64-Setup-0.4.6.exe`.
 
 ## Installation and updates
 
@@ -94,3 +94,5 @@ Release 0.4.3 fixes missing-file thumbnail requests and broken shortcut folder s
 Release 0.4.4 remembers separate Pack to Folder and Join to Folder names through QSettings. All 19 item-action tests passed; a focused dialog check verified independent names, persisted settings reload, selected restored text, enabled OK, and cancellation preserving the saved name. The release wheel matched all 36 source modules and the icon; dependency pins were unchanged. Bootstrap contents, installer compilation, product version, and SHA-256 were verified. Testing was limited to affected areas as requested; full Setup execution was not repeated. The installer remains unsigned.
 
 Release 0.4.5 adds the Open in File Explorer button, moves action messages to the status bar, and fixes dangling symlink scans and repeated scan errors. Reused the recent 9 model-test and 19 item-action-test passes, Explorer button click/navigation checks, and successful live home-folder scan. The browser suite passed 23 of 24 tests; the folder-rename conflict dialog test timed out in the suite but passed alone. The release wheel matched all 36 source modules and the icon; dependency pins were unchanged. Bootstrap contents, installer compilation, product version, and SHA-256 were verified. No full-suite or Setup execution was repeated. The installer remains unsigned.
+
+Release 0.4.6 fixes the running application icon, inline renames during folder refreshes, and Select mode in Grid and Details. All 135 tests passed. The wheel matched all 36 source modules and the application icon. The bootstrap script matched its source, and dependency pins were unchanged. Inno Setup compiled the Windows x64 installer. Its product version and SHA-256 checksum were verified. The installer is unsigned. Setup was not run.

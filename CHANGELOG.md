@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.6] - 2026-12-11
+
 ### Added
 
 - Added project skills `$build-this` to build the Windows installer and `$release-this` to prepare, publish, and verify GitHub releases.
