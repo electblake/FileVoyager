@@ -15,6 +15,11 @@ DROP_EFFECT = 'application/x-qt-windows-mime;value="Preferred DropEffect"'
 
 
 class CutItemDelegate(QStyledItemDelegate):
+    def setEditorData(self, editor, index):
+        # A directory refresh can arrive before Qt commits an inline rename.
+        if not editor.isModified():
+            super().setEditorData(editor, index)
+
     def initStyleOption(self, option, index):
         super().initStyleOption(option, index)
         view = self.parent()

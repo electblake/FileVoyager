@@ -331,6 +331,9 @@ class BrowserTests(QtCase):
                 editor.selectAll()
                 renamed = folder / f"renamed-{number}.txt"
                 QTest.keyClicks(editor, renamed.name)
+                source = window.model.mapToSource(index)
+                window.files.dataChanged.emit(source, source.siblingAtColumn(3))
+                self.assertEqual(editor.text(), renamed.name)
                 QTest.keyClick(editor, Qt.Key.Key_Return)
                 self.wait_for(renamed.exists)
                 self.assertFalse(original.exists())

@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Restored the FileVoyager icon on the Windows taskbar and in the window title bar.
+- Prevented folder refreshes from overwriting names being edited in Grid and Details.
 - Made Select toggle individual items on click in Grid and Details without modifier keys, including when restoring the saved Select setting.
 
 ## [0.4.5] - 2026-11-06
