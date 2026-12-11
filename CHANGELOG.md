@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added project skills `$build-this` to build the Windows installer and `$release-this` to prepare, publish, and verify GitHub releases.
+
 ### Fixed
 
 - Made Select toggle individual items on click in Grid and Details without modifier keys, including when restoring the saved Select setting.
