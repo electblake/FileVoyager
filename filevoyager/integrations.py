@@ -29,3 +29,7 @@ def install():
             winreg.SetValueEx(key, "", 0, winreg.REG_SZ, command)
     print(f"[OK] Installed {len(CONTEXTS)} File Explorer context menu entries.")
     return 0
+
+
+if __name__ == "__main__":
+    sys.exit(install())

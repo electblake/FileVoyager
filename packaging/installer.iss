@@ -30,10 +30,11 @@ Source: "https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0
 Source: "{#MyStageDir}\requirements.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MyStageDir}\app-wheel.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MyStageDir}\filevoyager-{#MyAppVersion}-py3-none-any.whl"; DestDir: "{app}"; Flags: ignoreversion
-Source: "OPEN-SOURCE-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion; AfterInstall: RunBootstrap('install')
+Source: "OPEN-SOURCE-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion; AfterInstall: InstallFileVoyager
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "explorer"; Description: "Install in File Explorer"; GroupDescription: "Context menus:"; Flags: unchecked checkedonce
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\runtime\tools\pythonw.exe"; Parameters: "-I ""{app}\bootstrap.pyz"" run"; WorkingDir: "{app}"
@@ -57,6 +58,14 @@ begin
     RaiseException(SysErrorMessage(BootstrapExitCode));
   if BootstrapExitCode <> 0 then
     RaiseException(Format('FileVoyager %s exited with code %d. See the setup log for the original output.', [Action, BootstrapExitCode]));
+end;
+
+procedure InstallFileVoyager;
+begin
+  if WizardIsTaskSelected('explorer') then
+    RunBootstrap('install --install-in-explorer')
+  else
+    RunBootstrap('install');
 end;
 
 function BootstrapSucceeded: Boolean;

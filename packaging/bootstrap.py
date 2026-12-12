@@ -31,6 +31,8 @@ def install():
          "--retries", "0", "install", "--no-index", "--no-deps", "--force-reinstall", str(wheel)],
         check=True,
     )
+    if "--install-in-explorer" in sys.argv[2:]:
+        subprocess.run([str(python), "-I", "-m", "filevoyager.integrations"], check=True)
 
 
 def run():

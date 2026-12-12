@@ -31,10 +31,16 @@ class PackagingTests(unittest.TestCase):
             # Exercise the real filesystem lifecycle without installing Python packages.
             with patch("venv.EnvBuilder") as builder, patch("subprocess.run") as run:
                 state["environment"].mkdir()
-                for _ in range(2):
+                with patch("sys.argv", ["bootstrap.pyz", "install", "--install-in-explorer"]):
+                    bootstrap["install"]()
+                run.assert_called_with(
+                    [str(data / "venv/Scripts/python.exe"), "-I", "-m", "filevoyager.integrations"],
+                    check=True,
+                )
+                with patch("sys.argv", ["bootstrap.pyz", "install"]):
                     bootstrap["install"]()
                 self.assertEqual(builder.return_value.create.call_count, 2)
-                self.assertEqual(run.call_count, 4)
+                self.assertEqual(run.call_count, 5)
                 self.assertTrue(all(call.kwargs["check"] for call in run.call_args_list))
                 self.assertIn("--require-hashes", run.call_args_list[0].args[0])
                 self.assertIn("--no-deps", run.call_args_list[1].args[0])
@@ -52,6 +58,20 @@ class PackagingTests(unittest.TestCase):
             self.assertFalse(state["environment"].exists())
             self.assertFalse(state["ffmpeg"].exists())
             self.assertEqual(preferences.read_text(), "keep preferences")
+
+    def test_explorer_task_is_opt_in_and_independent_of_desktop_icon(self):
+        script = (Path(__file__).resolve().parents[1] / "packaging/installer.iss").read_text()
+        tasks = script.split("[Tasks]")[1].split("[Icons]")[0]
+        self.assertIn('Name: "desktopicon";', tasks)
+        explorer = next(line for line in tasks.splitlines() if line.startswith('Name: "explorer";'))
+        self.assertIn('Description: "Install in File Explorer"', explorer)
+        self.assertEqual(set(explorer.split("Flags:")[1].split()), {"unchecked", "checkedonce"})
+        self.assertIn('Name: "{autodesktop}', script)
+        self.assertIn("Tasks: desktopicon", script)
+        self.assertIn("AfterInstall: InstallFileVoyager", script)
+        self.assertRegex(script, r"if WizardIsTaskSelected\('explorer'\) then\s+"
+                                 r"RunBootstrap\('install --install-in-explorer'\)\s+"
+                                 r"else\s+RunBootstrap\('install'\);")
 
     def test_installer_payload_matches_runtime_and_verifies_download(self):
         script = (Path(__file__).resolve().parents[1] / "packaging/installer.iss").read_text()

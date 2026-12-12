@@ -1,5 +1,13 @@
 # FileVoyager project instructions
 
+## Linear Project
+
+Use the [Linear plugin](plugin://linear@openai-curated-remote) for FileVoyager issue tracking. New users can find it by searching for `Linear` in Codex's plugin directory.
+
+- [FileVoyager project](https://linear.app/mr-szgz/project/filevoyager-c544cff9cc87) · Project ID `P-MR-2` · UUID `d6e43b65-b7a5-40d5-a260-29a44d5d2842`
+- [Project issues](https://linear.app/mr-szgz/project/filevoyager-c544cff9cc87/issues) · Filter by project ID `P-MR-2` to list only FileVoyager issues.
+- Look up individual issues by their `MR-<number>` identifier, such as [MR-2](https://linear.app/mr-szgz/issue/MR-2). The `MR` prefix identifies the Mr-szgz team.
+
 ## Work autonomously; do not ask questions by default
 
 - Do not ask the user questions by default, including clarification, preference, confirmation, debugging, or verification questions.
