@@ -38,9 +38,11 @@ class PackagingTests(unittest.TestCase):
                 self.assertTrue(all(call.kwargs["check"] for call in run.call_args_list))
                 self.assertIn("--require-hashes", run.call_args_list[0].args[0])
                 self.assertIn("--no-deps", run.call_args_list[1].args[0])
-                with patch("sys.argv", ["bootstrap.pyz", "run", "C:/Pictures"]):
+                with patch("sys.argv", ["bootstrap.pyz", "run", "--debug", "C:/Pictures"]):
                     bootstrap["run"]()
-                self.assertEqual(run.call_args.args[0], [str(state["python"]), "-I", "-m", "filevoyager", "C:/Pictures"])
+                self.assertEqual(run.call_args.args[0], [
+                    str(data / "venv/Scripts/pythonw.exe"), "-I", "-m", "filevoyager", "--debug", "C:/Pictures",
+                ])
                 self.assertEqual(run.call_args.kwargs["env"]["FILEVOYAGER_LAUNCHER_PID"], str(os.getpid()))
             payload = state["ffmpeg"] / archive_root
             self.assertEqual((payload / "bin/ffmpeg.exe").read_bytes(), b"test payload")
@@ -53,6 +55,10 @@ class PackagingTests(unittest.TestCase):
 
     def test_installer_payload_matches_runtime_and_verifies_download(self):
         script = (Path(__file__).resolve().parents[1] / "packaging/installer.iss").read_text()
+        launches = [line for line in script.splitlines() if 'bootstrap.pyz"" run' in line]
+        self.assertEqual(len(launches), 3)
+        for launch in launches:
+            self.assertIn(r'tools\pythonw.exe"', launch)
         entry = next(line for line in script.splitlines() if 'DestName: "ffmpeg.zip"' in line)
         self.assertIn(FFMPEG_BIN.parent.name + ".zip", entry)
         self.assertIn('Hash: "8d31e162f1616e37aab3fa2db991b97e1b8dbeb1c8465fd81a81be16ff91b328"', entry)

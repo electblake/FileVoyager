@@ -6,6 +6,8 @@ A Windows file browser built with PySide6 6.12.0. Performance takes priority ove
 
 For the Windows Setup executable and reproducible build instructions, see [installer packaging](packaging/README.md).
 
+Windows shortcuts open the app without a terminal. Python diagnostics go to `%LOCALAPPDATA%\FileVoyager\FileVoyager.log`. To open a diagnostic console, append `--debug` after `run` in the shortcut target or use `uv run filevoyager --debug` from the project directory. After upgrading, repeat **Help > Install in File Explorer** to update previously registered context menu commands.
+
 From this project directory, with Python 3.12 and uv:
 
 ```powershell
@@ -39,7 +41,7 @@ This initial application browses folders. File opening, copy/move/delete, native
 
 The production image/video grid uses only the [Windows thumbnail service](docs/thumbnail-service.md), owned by the thumbnail-service workstream. It requests Shell thumbnails using `SIIGBF_THUMBNAILONLY` (`0x08`). Windows retrieves cached thumbnails or generates and caches missing thumbnails through its registered handlers. FileVoyager does not decode originals itself or substitute file icons for missing media thumbnails. Normal folder and non-media file icons remain available.
 
-Uncached images produce the original native exception. PySide6 prints exceptions raised in Qt callbacks to the launching console; its event loop continues. Those cells remain undecorated. There is no custom error dialog or recovery provider. Automatic viewport refresh does not retry a failed request within that navigation/view generation. Native cache availability is required for populated image cells.
+Uncached images produce the original native exception. PySide6 prints exceptions raised in Qt callbacks to the diagnostic log or debug console; its event loop continues. Those cells remain undecorated. There is no custom error dialog or recovery provider. Automatic viewport refresh does not retry a failed request within that navigation/view generation. Native cache availability is required for populated image cells.
 
 The adapter normalizes Qt's forward-slash paths to Windows native paths and converts owned BGR24 pixels into detached RGB32 QImages on workers. QPixmap/QIcon creation and painting remain on the UI thread.
 

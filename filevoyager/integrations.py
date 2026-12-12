@@ -14,11 +14,11 @@ def install():
     import winreg
 
     # Inno Setup installs this package into a private Python environment.
-    launcher = [str(Path(sys.executable).resolve()), "-I", "-m", "filevoyager"]
+    launcher = Path(sys.executable).with_name("filevoyager.exe")
     icon = f'"{Path(__file__).resolve().with_name("FileVoyager.ico")}"'
     for root, target in CONTEXTS:
         menu_key = rf"{root}\{APP_NAME}"
-        command = " ".join(f'"{part}"' for part in [*launcher, target])
+        command = f'"{launcher}" "{target}"'
         print(f"File Explorer command ({root}): {command}")
         with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, menu_key, 0, winreg.KEY_SET_VALUE) as key:
             winreg.SetValueEx(key, "", 0, winreg.REG_SZ, f"Open in {APP_NAME}")

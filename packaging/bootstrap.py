@@ -35,7 +35,7 @@ def install():
 
 def run():
     subprocess.run(
-        [str(python), "-I", "-m", "filevoyager", *sys.argv[2:]], check=True,
+        [str(python.with_name("pythonw.exe")), "-I", "-m", "filevoyager", *sys.argv[2:]], check=True,
         env={**os.environ, "FILEVOYAGER_LAUNCHER_PID": str(os.getpid())},
     )
 
@@ -46,4 +46,6 @@ def uninstall():
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "run":
+        sys.stderr = (environment.parent / "FileVoyager.log").open("a", encoding="utf-8", buffering=1)
     {"install": install, "run": run, "uninstall": uninstall}[sys.argv[1]]()

@@ -22,12 +22,14 @@ class ApplicationIconTests(QtCase):
             return self.window
 
         with (
+            patch.object(entry, "configure_output") as output,
             patch.object(sys, "argv", ["filevoyager", str(self.root)]),
-            patch.object(entry, "QApplication", return_value=self.app),
+            patch("PySide6.QtWidgets.QApplication", return_value=self.app),
             patch.object(self.app, "exec", return_value=0),
-            patch.object(entry, "ExplorerWindow", create_window),
+            patch("filevoyager.window.ExplorerWindow", create_window),
         ):
             entry.main()
+            output.assert_called_once_with(False)
         icon = self.window.windowIcon()
         self.assertEqual(icon.cacheKey(), self.app.windowIcon().cacheKey())
         for size in (16, 32):

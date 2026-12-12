@@ -48,7 +48,7 @@ class RegistryTests(unittest.TestCase):
                                                  f'"{Path(module).with_name("FileVoyager.ico")}"')
                             with winreg.OpenKey(sandbox, root + r"\FileVoyager\command") as key:
                                 self.assertEqual(winreg.QueryValueEx(key, "")[0],
-                                                 f'"{executable}" "-I" "-m" "filevoyager" "{target}"')
+                                                 f'"{Path(executable).with_name("filevoyager.exe")}" "{target}"')
 
 
 class ExplorerInstallTests(QtCase):

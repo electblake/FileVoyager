@@ -17,7 +17,7 @@ dependencies = [
     "qt-themes==0.4.1",
 ]
 
-[project.scripts]
+[project.gui-scripts]
 filevoyager = "filevoyager.__main__:main"
 
 [tool.setuptools.packages.find]

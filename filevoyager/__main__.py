@@ -1,18 +1,35 @@
 import argparse
 import sys
+from ctypes import windll
 from pathlib import Path
 
-from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QApplication
+from platformdirs import user_data_path
 
-from filevoyager.window import ExplorerWindow
-from filevoyager.shell_bridge import load_thumbnail_image
+
+def configure_output(debug):
+    if windll.kernel32.GetConsoleWindow():
+        return
+    if debug:
+        windll.kernel32.AllocConsole()
+        sys.stdout = sys.stderr = open("CONOUT$", "w", encoding="utf-8", buffering=1)
+    else:
+        directory = user_data_path("FileVoyager", appauthor=False, ensure_exists=True)
+        sys.stdout = sys.stderr = (directory / "FileVoyager.log").open("a", encoding="utf-8", buffering=1)
 
 
 def main():
     parser = argparse.ArgumentParser(description="FileVoyager")
+    parser.add_argument("--debug", action="store_true", help="Show diagnostics in a console")
     parser.add_argument("folder", nargs="?")
     args = parser.parse_args()
+    configure_output(args.debug)
+
+    from PySide6.QtGui import QIcon
+    from PySide6.QtWidgets import QApplication
+
+    from filevoyager.window import ExplorerWindow
+    from filevoyager.shell_bridge import load_thumbnail_image
+
     app = QApplication(sys.argv[:1])
     app.setApplicationName("FileVoyager")
     app.setOrganizationName("FileVoyager")
