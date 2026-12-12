@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.7] - 2026-12-11
+
 ### Added
 
 - Added type-ahead suggestions to Pack to Folder, with separate limits for recent folder names and current subfolders.
