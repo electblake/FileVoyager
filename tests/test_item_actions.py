@@ -180,6 +180,100 @@ class ItemOperationTests(unittest.TestCase):
 
 
 class ItemActionUiTests(QtCase):
+    def test_pack_type_ahead(self):
+        folder = self.root / "type-ahead"
+        folder.mkdir()
+        (folder / "Photo Archive" / "Nested").mkdir(parents=True)
+        source = folder / "photo.txt"
+        source.write_text("contents")
+        settings = QSettings(str(self.root / "type-ahead.ini"), QSettings.Format.IniFormat)
+        settings.setValue("actions/pack_folder_name", "Photo Prints")
+        window = ExplorerWindow(str(folder), image_result, preferences=FolderPreferences(settings))
+        window.show()
+        self.addCleanup(window.close)
+        self.wait_for(lambda: window.current_path == str(folder) and not window.pending_restore)
+        window.show_pack_dialog(paths=(source,))
+        dialog = window.pack_dialog
+        field = dialog.folder_name
+        self.wait_for(field.hasFocus)
+        self.assertEqual(field.selectedText(), "Photo Prints")
+        self.assertIsNone(self.app.activePopupWidget())
+        QTest.keyClicks(field, "hot")
+        popup = dialog.completer.popup()
+        self.wait_for(lambda: dialog.names.rowCount() == 2)
+        self.assertTrue(popup.isVisible())
+        self.assertEqual(dialog.completer.completionCount(), 2)
+        QTest.keyClicks(popup, "o a")
+        self.assertEqual(dialog.completer.completionCount(), 1)
+        QTest.keyClick(popup, Qt.Key.Key_Down)
+        QTest.keyClick(popup, Qt.Key.Key_Return)
+        self.assertEqual(field.text(), "Photo Archive")
+        self.assertTrue(dialog.isVisible())
+        QTest.keyClicks(field, "s")
+        self.assertEqual(field.text(), "Photo Archives")
+        self.assertFalse(popup.isVisible())
+        field.selectAll()
+        QTest.keyClicks(field, "p")
+        QTest.keyClick(field, Qt.Key.Key_Backspace)
+        self.assertFalse(popup.isVisible())
+        QTest.keyClicks(field, "Photo")
+        QTest.keyClick(popup, Qt.Key.Key_Return)
+        self.assertFalse(dialog.isVisible())
+        self.wait_for(lambda: (folder / "Photo/photo.txt").exists())
+        self.assertEqual(settings.value("actions/pack_folder_name", type=list), ["Photo", "Photo Prints"])
+        self.wait_for(lambda: window.action_future is None)
+
+        other = self.root / "other-parent"
+        other.mkdir()
+        item = other / "second.txt"
+        item.touch()
+        window.show_pack_dialog(paths=(item,))
+        dialog = window.pack_dialog
+        QTest.keyClicks(dialog.folder_name, "prints")
+        popup = dialog.completer.popup()
+        QTest.keyClick(popup, Qt.Key.Key_Down)
+        QTest.keyClick(popup, Qt.Key.Key_Return)
+        self.assertEqual(dialog.folder_name.text(), "Photo Prints")
+        QTest.keyClick(dialog.folder_name, Qt.Key.Key_Return)
+        self.wait_for(lambda: window.action_future is None)
+        self.assertTrue((other / "Photo Prints/second.txt").exists())
+        self.assertEqual(settings.value("actions/pack_folder_name", type=list), ["Photo Prints", "Photo"])
+
+    def test_pack_settings(self):
+        folder = self.root / "pack-settings"
+        folder.mkdir()
+        (folder / "A").mkdir()
+        (folder / "B").mkdir()
+        settings = QSettings(str(self.root / "pack-settings.ini"), QSettings.Format.IniFormat)
+        settings.setValue("actions/pack_folder_name", ["One", "Two"])
+        window = ExplorerWindow(str(folder), image_result, preferences=FolderPreferences(settings))
+        window.show()
+        self.addCleanup(window.close)
+        self.wait_for(lambda: window.current_path == str(folder) and not window.pending_restore)
+        window.menuBar().actions()[0].menu().actions()[0].trigger()
+        limits = self.app.activeModalWidget()
+        self.assertEqual((limits.recent.value(), limits.subfolders.value()), (100, 100))
+        limits.recent.setValue(1)
+        limits.subfolders.setValue(0)
+        limits.accept()
+        window.show_pack_dialog(paths=(folder / "A",))
+        QTest.keyClicks(window.pack_dialog.folder_name, "o")
+        self.assertEqual(window.pack_dialog.names.stringList(), ["One"])
+        window.pack_dialog.reject()
+        window.show_pack_settings()
+        limits = self.app.activeModalWidget()
+        self.assertEqual((limits.recent.value(), limits.subfolders.value()), (1, 0))
+        limits.recent.setValue(0)
+        limits.subfolders.setValue(1)
+        limits.accept()
+        window.show_pack_dialog(paths=(folder / "A",))
+        dialog = window.pack_dialog
+        self.assertEqual(dialog.folder_name.text(), "")
+        QTest.keyClicks(dialog.folder_name, "a")
+        self.wait_for(lambda: dialog.names.rowCount() == 1)
+        self.assertIn(dialog.names.stringList()[0], ("A", "B"))
+        dialog.reject()
+
     def test_pack_waits_for_inflight_preview_without_blocking_ui_and_restores_copy_preview(self):
         folder = self.root / "pack-inflight-preview"
         folder.mkdir()

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added type-ahead suggestions to Pack to Folder, with separate limits for recent folder names and current subfolders.
+
 ### Fixed
 
 - Kept the source folder's scroll position in Grid and Details after moving items with Pack to Folder.

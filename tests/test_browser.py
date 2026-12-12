@@ -72,7 +72,7 @@ class BrowserTests(QtCase):
         settings = window.preferences.settings
         settings.setValue("quit-test", "saved")
         with patch.object(settings, "sync", wraps=settings.sync) as sync:
-            menus[0].menu().actions()[0].trigger()
+            menus[0].menu().actions()[-1].trigger()
             self.assertGreaterEqual(sync.call_count, 1)
         self.assertFalse(window.isVisible())
         self.assertIn("quit-test=saved", Path(settings.fileName()).read_text())

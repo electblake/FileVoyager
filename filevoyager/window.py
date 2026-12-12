@@ -20,7 +20,9 @@ from filevoyager.thumbnails import ThumbnailCache, ThumbnailController
 from filevoyager.similarity_dock import SimilarityDock
 from filevoyager.preview_dock import PreviewDock
 from filevoyager.shortcuts import KeyboardShortcutsDialog, Shortcuts, install_item_shortcuts
-from filevoyager.item_actions import PackToFolderDialog, flatten_folders, join_to_folder, pack_to_folder
+from filevoyager.item_actions import (
+    PackSettingsDialog, PackToFolderDialog, flatten_folders, join_to_folder, pack_to_folder,
+)
 from filevoyager.folder_merge import FolderMerge
 from filevoyager.link_drag import LinkDrag
 from filevoyager.selection import selected_row_count, selected_rows
@@ -169,6 +171,8 @@ class ExplorerWindow(QMainWindow):
         self.update_dialog = None
         self.explorer_install_dialog = None
         file_menu = self.menuBar().addMenu("&File")
+        file_menu.addAction("Pack to Folder Settings…", self.show_pack_settings)
+        file_menu.addSeparator()
         quit_action = file_menu.addAction("&Quit")
         self.shortcuts.add("quit", "Quit", "Ctrl+Q", quit_action)
         quit_action.triggered.connect(self.close)
@@ -454,6 +458,11 @@ class ExplorerWindow(QMainWindow):
         dialog.textValueSelected.connect(lambda name: self.files.rename_path(str(path), name))
         dialog.open()
 
+    def show_pack_settings(self):
+        dialog = PackSettingsDialog(self.preferences.settings, self)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.open()
+
     def show_pack_dialog(self, *, paths=None):
         if paths is None:
             paths = self.selected_item_paths()
@@ -462,12 +471,7 @@ class ExplorerWindow(QMainWindow):
             self.pack_dialog.deleteLater()
         dialog = PackToFolderDialog(self)
         self.pack_dialog = dialog
-        settings = self.preferences.settings
-        if settings.contains("actions/pack_folder_name"):
-            dialog.folder_name.setText(settings.value("actions/pack_folder_name", type=str))
-            dialog.folder_name.selectAll()
-        dialog.accepted.connect(lambda: settings.setValue(
-            "actions/pack_folder_name", dialog.folder_name.text()))
+        dialog.enable_suggestions(self.preferences.settings, parent, self.navigation_executor)
 
         def start_pack():
             destination = parent / dialog.folder_name.text()

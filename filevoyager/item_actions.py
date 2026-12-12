@@ -1,11 +1,13 @@
+from itertools import islice
 import os
 from pathlib import Path
 import shutil
 
-from PySide6.QtCore import QRegularExpression
+from PySide6.QtCore import QEvent, QRegularExpression, QStringListModel, Qt, QTimer
 from PySide6.QtGui import QRegularExpressionValidator
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QDialogButtonBox, QLabel, QLineEdit, QVBoxLayout,
+    QCheckBox, QCompleter, QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QSpinBox,
+    QVBoxLayout,
 )
 
 
@@ -120,13 +122,50 @@ def flatten_folders(paths):
         flatten_contents(folder, folder)
 
 
+def pack_history(settings):
+    return settings.value("actions/pack_folder_name", [], type=list)
+
+
+def pack_subfolders(parent, limit):
+    with os.scandir(parent) as entries:
+        return list(islice((entry.name for entry in entries if entry.is_dir()), limit))
+
+
+class PackSettingsDialog(QDialog):
+    def __init__(self, settings, parent):
+        super().__init__(parent)
+        self.settings = settings
+        self.setWindowTitle("Pack to Folder Settings")
+        layout = QFormLayout(self)
+        self.recent = QSpinBox()
+        self.subfolders = QSpinBox()
+        for spin, label, key in (
+            (self.recent, "&Recent folder names", "actions/pack_recent_limit"),
+            (self.subfolders, "&Current subfolders", "actions/pack_subfolder_limit"),
+        ):
+            spin.setRange(0, 10000)
+            spin.setValue(settings.value(key, 100, type=int))
+            layout.addRow(label, spin)
+        layout.addRow(QLabel("Set a limit to 0 to turn off that source."))
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addRow(buttons)
+
+    def accept(self):
+        self.settings.setValue("actions/pack_recent_limit", self.recent.value())
+        self.settings.setValue("actions/pack_subfolder_limit", self.subfolders.value())
+        self.settings.setValue("actions/pack_folder_name", pack_history(self.settings)[:self.recent.value()])
+        super().accept()
+
+
 class PackToFolderDialog(QDialog):
     def __init__(self, parent):
         super().__init__(parent)
         self.setWindowTitle("Pack to Folder")
         self.setMinimumWidth(480)
         layout = QVBoxLayout(self)
-        label = QLabel("Enter the &name of the new folder:")
+        label = QLabel("Enter the folder &name:")
         layout.addWidget(label)
         self.folder_name = QLineEdit()
         self.folder_name.setValidator(QRegularExpressionValidator(
@@ -144,3 +183,64 @@ class PackToFolderDialog(QDialog):
             QDialogButtonBox.StandardButton.Ok).setEnabled(self.folder_name.hasAcceptableInput()))
         layout.addWidget(self.buttons)
         self.folder_name.setFocus()
+
+    def enable_suggestions(self, settings, directory, executor):
+        self.recent_limit = settings.value("actions/pack_recent_limit", 100, type=int)
+        self.recent = pack_history(settings)[:self.recent_limit]
+        if self.recent:
+            self.folder_name.setText(self.recent[0])
+            self.folder_name.selectAll()
+        self.accepted.connect(lambda: self.save_name(settings))
+        limit = settings.value("actions/pack_subfolder_limit", 100, type=int)
+
+        def first_edit(text):
+            self.folder_name.textEdited.disconnect(first_edit)
+            self.start_suggestions(directory, executor, limit)
+            self.suggest(text)
+
+        self.folder_name.textEdited.connect(first_edit)
+
+    def start_suggestions(self, directory, executor, limit):
+        self.names = QStringListModel(self.recent, self)
+        self.completer = QCompleter(self.names, self)
+        self.completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self.completer.setFilterMode(Qt.MatchFlag.MatchContains)
+        self.completer.setWidget(self.folder_name)
+        self.completer.popup().installEventFilter(self)
+        self.completer.activated[str].connect(self.folder_name.setText)
+        self.folder_name.textEdited.connect(self.suggest)
+        if limit:
+            self.scan = executor.submit(pack_subfolders, directory, limit)
+            self.poll = QTimer(self)
+            self.poll.timeout.connect(self.load_subfolders)
+            self.poll.start(15)
+
+    def eventFilter(self, watched, event):
+        if (event.type() == QEvent.Type.KeyPress and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+                and watched == self.completer.popup() and not watched.currentIndex().isValid()):
+            watched.hide()
+            self.buttons.button(QDialogButtonBox.StandardButton.Ok).click()
+            return True
+        return super().eventFilter(watched, event)
+
+    def load_subfolders(self):
+        if not self.scan.done():
+            return
+        self.poll.stop()
+        folders = self.scan.result()
+        known = {name.casefold() for name in self.recent}
+        self.names.setStringList(self.recent + [name for name in folders if name.casefold() not in known])
+        if self.isVisible() and self.folder_name.isModified() and self.folder_name.hasFocus():
+            self.suggest(self.folder_name.text())
+
+    def suggest(self, text):
+        if text:
+            self.completer.setCompletionPrefix(text)
+            self.completer.complete()
+        else:
+            self.completer.popup().hide()
+
+    def save_name(self, settings):
+        name = self.folder_name.text()
+        history = [name] + [other for other in self.recent if other.casefold() != name.casefold()]
+        settings.setValue("actions/pack_folder_name", history[:self.recent_limit])
