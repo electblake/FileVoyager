@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.9] - 2026-12-11
+
 ### Added
 
 - Added an optional “Install in File Explorer” checkbox to Windows Setup. Leaving it unchecked preserves existing right-click menu entries.
@@ -14,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Rewrote the README with the FileVoyager logo, Windows installation steps, and quick guides to browsing, previewing media, and using Pack to Folder.
+- Updated `$release-this` to publish and verify GitHub releases by default.
 
 ## [0.4.8] - 2026-12-11
 
