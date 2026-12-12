@@ -185,6 +185,7 @@ class ExplorerWindow(QMainWindow):
         shortcuts_action = help_menu.addAction("Keyboard Shortcuts…", self.show_shortcuts)
         self.shortcuts.add("keyboard_shortcuts", "Keyboard Shortcuts", "", shortcuts_action)
         help_menu.addAction("Install in File Explorer", self.show_explorer_install)
+        help_menu.addAction("Reset remembered options", lambda: self.preferences.settings.remove("remembered"))
         self.build_toolbar()
         self.build_actions_toolbar()
         self.file_clipboard = FileClipboard(self)
@@ -480,7 +481,7 @@ class ExplorerWindow(QMainWindow):
                 self.capture_scroll()
                 self.pack_anchor = self.capture_pack_anchor(paths)
             self.start_item_action("Packing selected items…", pack_to_folder, paths,
-                                   destination, copy, self.folder_merge.ask,
+                                   destination, copy, self.folder_merge.ask_pack,
                                    refresh_paths=(parent, *paths, destination))
 
         dialog.accepted.connect(start_pack)

@@ -362,6 +362,82 @@ class ItemActionUiTests(QtCase):
                          {path.name for path in paths})
         self.assertTrue(all(not path.exists() for path in paths))
 
+    def test_pack_remembers_only_explicit_folder_answers_until_help_reset(self):
+        root = self.root / "remember-pack"
+        target = root / "target"
+        target.mkdir(parents=True)
+        source = root / "same.txt"
+        source.write_text("new")
+        existing = target / source.name
+        existing.write_text("old")
+
+        def open_window():
+            settings = QSettings(str(root / "options.ini"), QSettings.Format.IniFormat)
+            window = ExplorerWindow(str(root), image_result, preferences=FolderPreferences(settings))
+            window.show()
+            self.addCleanup(window.close)
+            self.wait_for(lambda: window.current_path == str(root) and not window.pending_restore)
+            return window
+
+        def pack():
+            window.show_pack_dialog(paths=(source,))
+            window.pack_dialog.folder_name.setText("target")
+            window.pack_dialog.accept()
+            self.wait_for(lambda: window.action_future is None or isinstance(self.app.activeModalWidget(), QMessageBox))
+            return self.app.activeModalWidget()
+
+        def confirm():
+            dialog = pack()
+            self.assertEqual(dialog.windowTitle(), "Confirm Folder Replace")
+            self.assertEqual(dialog.checkBox().text(), "Remember my decision")
+            self.assertFalse(dialog.checkBox().isChecked())
+            return dialog
+
+        def reset():
+            settings = window.preferences.settings
+            settings.setValue("actions/pack_recent_limit", 17)
+            help_menu = next(a.menu() for a in window.menuBar().actions() if a.text() == "&Help")
+            next(a for a in help_menu.actions() if a.text() == "Reset remembered options").trigger()
+            self.assertEqual(settings.value("actions/pack_recent_limit", type=int), 17)
+
+        window = open_window()
+        buttons = QMessageBox.StandardButton
+        confirm().button(buttons.No).click()
+        self.wait_for(lambda: window.action_future is None)
+        for dismiss in (lambda d: d.close(), lambda d: QTest.keyClick(d, Qt.Key.Key_Escape)):
+            dialog = confirm()
+            dialog.checkBox().setChecked(True)
+            dismiss(dialog)
+            self.wait_for(lambda: window.action_future is None)
+
+        dialog = confirm()
+        dialog.checkBox().setChecked(True)
+        dialog.button(buttons.No).click()
+        self.wait_for(lambda: window.action_future is None)
+        window.close()
+        window = open_window()
+        self.assertIsNone(pack())
+        reset()
+        dialog = confirm()
+        dialog.checkBox().setChecked(True)
+        dialog.button(buttons.Yes).click()
+        for attempt in range(2):
+            if attempt:
+                window.close()
+                window = open_window()
+                pack()
+            self.wait_for(lambda: isinstance(self.app.activeModalWidget(), QMessageBox))
+            conflict = self.app.activeModalWidget()
+            self.assertEqual(conflict.windowTitle(), "Replace or Skip File")
+            self.assertIsNone(conflict.checkBox())
+            conflict.defaultButton().click()
+            self.wait_for(lambda: window.action_future is None)
+            self.assertEqual(existing.read_text(), "old")
+            self.assertEqual(source.read_text(), "new")
+        reset()
+        confirm().button(buttons.No).click()
+        self.wait_for(lambda: window.action_future is None)
+
     def test_pack_and_join_use_rename_dialogs_from_worker_in_move_and_copy_modes(self):
         for action in ("pack", "join"):
             for copy_mode in (False, True):

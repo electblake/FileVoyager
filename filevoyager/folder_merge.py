@@ -6,9 +6,23 @@ from pathlib import Path
 from threading import Event
 
 from PySide6.QtCore import QObject, Qt, Signal
-from PySide6.QtWidgets import QMessageBox
+from PySide6.QtWidgets import QCheckBox, QMessageBox
 
 from filevoyager.item_actions import transfer_contents
+
+PACK_MERGE = "remembered/pack_merge"
+
+
+class PackMergeDialog(QMessageBox):
+    # QMessageBox normally treats Escape and closing the window as clicking No.
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape:
+            self.reject()
+            return
+        super().keyPressEvent(event)
+
+    def closeEvent(self, event):
+        self.reject()
 
 
 @dataclass
@@ -18,6 +32,7 @@ class MergeQuestion:
     folder: bool
     source_created: str
     destination_created: str
+    remember_pack: bool
     answered: Event = field(default_factory=Event)
     answer: str = ""
 
@@ -30,18 +45,31 @@ class FolderMerge(QObject):
         self.question.connect(self.show_question)
         self.dialog = None
 
-    def ask(self, source, destination, folder):
+    def ask_pack(self, source, destination, folder):
+        return self.ask(source, destination, folder, remember_pack=folder)
+
+    def ask(self, source, destination, folder, *, remember_pack=False):
         question = MergeQuestion(
             source, destination, folder,
             datetime.fromtimestamp(source.stat().st_birthtime).strftime("%Y-%m-%d %I:%M %p"),
             datetime.fromtimestamp(destination.stat().st_birthtime).strftime("%Y-%m-%d %I:%M %p"),
+            remember_pack,
         )
         self.question.emit(question)
         question.answered.wait()
         return question.answer
 
     def show_question(self, question):
-        dialog = QMessageBox(self.parent())
+        if question.remember_pack:
+            settings = self.parent().preferences.settings
+            if settings.contains(PACK_MERGE):
+                question.answer = settings.value(PACK_MERGE)
+                question.answered.set()
+                return
+            dialog = PackMergeDialog(self.parent())
+            dialog.setCheckBox(QCheckBox("Remember my decision", dialog))
+        else:
+            dialog = QMessageBox(self.parent())
         self.dialog = dialog
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.setTextFormat(Qt.TextFormat.PlainText)
@@ -60,7 +88,10 @@ class FolderMerge(QObject):
             dialog.setEscapeButton(no)
 
             def answered():
-                question.answer = "merge" if dialog.clickedButton() is yes else "cancel"
+                clicked = dialog.clickedButton()
+                question.answer = "merge" if clicked is yes else "cancel"
+                if question.remember_pack and clicked in (yes, no) and dialog.checkBox().isChecked():
+                    settings.setValue(PACK_MERGE, question.answer)
                 question.answered.set()
         else:
             dialog.setWindowTitle("Replace or Skip File")

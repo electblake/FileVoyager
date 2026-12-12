@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Added type-ahead suggestions to Pack to Folder, with separate limits for recent folder names and current subfolders.
+- Added “Remember my decision” for Pack to Folder merges and “Reset remembered options” in Help. Same-name files still prompt before replacement.
 
 ### Fixed
 
