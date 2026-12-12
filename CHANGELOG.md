@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.8] - 2026-12-11
+
 ### Changed
 
 - Changed Windows launches to open FileVoyager without a terminal by default. Added `--debug` for console output and saved normal startup diagnostics to `%LOCALAPPDATA%\FileVoyager\FileVoyager.log`.

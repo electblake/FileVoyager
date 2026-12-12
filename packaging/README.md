@@ -13,7 +13,7 @@ uv run --locked python -m unittest discover -s tests -v
 uv run python packaging\build.py 'C:\Users\shoji\AppData\Local\Programs\Inno Setup 6\ISCC.exe'
 ```
 
-Supply the actual installed compiler path. `pyproject.toml` supplies the wheel and installer version. `uv.lock` supplies all runtime versions and hashes. `uv export --locked` generates the installer requirements. The bootstrap zipapp contains only the installation script, platformdirs, and its license. Build products are ignored by Git. The output is `dist/installer/FileVoyager-Windows-x64-Setup-0.4.7.exe`.
+Supply the actual installed compiler path. `pyproject.toml` supplies the wheel and installer version. `uv.lock` supplies all runtime versions and hashes. `uv export --locked` generates the installer requirements. The bootstrap zipapp contains only the installation script, platformdirs, and its license. Build products are ignored by Git. The output is `dist/installer/FileVoyager-Windows-x64-Setup-0.4.8.exe`.
 
 ## Installation and updates
 
@@ -98,3 +98,5 @@ Release 0.4.5 adds the Open in File Explorer button, moves action messages to th
 Release 0.4.6 fixes the running application icon, inline renames during folder refreshes, and Select mode in Grid and Details. All 135 tests passed. The wheel matched all 36 source modules and the application icon. The bootstrap script matched its source, and dependency pins were unchanged. Inno Setup compiled the Windows x64 installer. Its product version and SHA-256 checksum were verified. The installer is unsigned. Setup was not run.
 
 Release 0.4.7 adds suggestions and remembered merge decisions to Pack to Folder. The source view now keeps its scroll position after moves. All 139 tests passed. The wheel matched all 36 source modules and the application icon. The bootstrap script matched its source, and dependency pins were unchanged. Inno Setup 6.7.3 compiled the Windows x64 installer. Its product version and SHA-256 checksum were verified. The installer is unsigned. Setup was not run.
+
+Release 0.4.8 opens FileVoyager without a terminal by default and adds `--debug` for console diagnostics. All 141 tests passed. The wheel matched all 36 source modules and the application icon. The bootstrap script matched its source, and dependency pins were unchanged. Inno Setup 6.7.3 compiled the Windows x64 installer. Its product version and SHA-256 checksum were verified. The installer is unsigned. Setup was not run.
