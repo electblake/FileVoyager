@@ -69,7 +69,8 @@ class PackagingTests(unittest.TestCase):
         self.assertIn('Name: "{autodesktop}', script)
         self.assertIn("Tasks: desktopicon", script)
         self.assertIn("AfterInstall: InstallFileVoyager", script)
-        self.assertRegex(script, r"if WizardIsTaskSelected\('explorer'\) then\s+"
+        self.assertRegex(script, r"if WizardIsTaskSelected\('explorer'\) or\s+"
+                                 r"RegKeyExists\(HKCU, 'Software\\Classes\\Directory\\shell\\{#MyAppName}\\command'\) then\s+"
                                  r"RunBootstrap\('install --install-in-explorer'\)\s+"
                                  r"else\s+RunBootstrap\('install'\);")
 

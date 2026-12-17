@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed a terminal window opening when using “Open in FileVoyager” after an upgrade. Setup now refreshes existing File Explorer commands.
+
 ## [0.4.9] - 2026-12-11
 
 ### Added

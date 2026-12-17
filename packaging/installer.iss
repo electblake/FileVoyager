@@ -62,7 +62,8 @@ end;
 
 procedure InstallFileVoyager;
 begin
-  if WizardIsTaskSelected('explorer') then
+  if WizardIsTaskSelected('explorer') or
+     RegKeyExists(HKCU, 'Software\Classes\Directory\shell\{#MyAppName}\command') then
     RunBootstrap('install --install-in-explorer')
   else
     RunBootstrap('install');
