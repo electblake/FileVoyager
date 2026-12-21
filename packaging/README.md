@@ -13,7 +13,7 @@ uv run --locked python -m unittest discover -s tests -v
 uv run python packaging\build.py 'C:\Users\shoji\AppData\Local\Programs\Inno Setup 6\ISCC.exe'
 ```
 
-Supply the actual installed compiler path. `pyproject.toml` supplies the wheel and installer version. `uv.lock` supplies all runtime versions and hashes. `uv export --locked` generates the installer requirements. The bootstrap zipapp contains only the installation script, platformdirs, and its license. Build products are ignored by Git. The output is `dist/installer/FileVoyager-Windows-x64-Setup-0.7.1.exe`.
+Supply the actual installed compiler path. `pyproject.toml` supplies the wheel and installer version. `uv.lock` supplies all runtime versions and hashes. `uv export --locked` generates the installer requirements. The bootstrap zipapp contains only the installation script, platformdirs, and its license. Build products are ignored by Git. The output is `dist/installer/FileVoyager-Windows-x64-Setup-0.7.2.exe`.
 
 ## Installation and updates
 
@@ -113,3 +113,5 @@ Release 0.6.1 adds Open in File Explorer and Copy as Path to the grid menu. All 
 Release 0.7.0 adds Masonry, aligned Grid thumbnails and shared view controls. All 156 tests passed. Grid and Masonry were also exercised with 10,002 entries and cold and warm application thumbnail caches using the Windows Shell. The wheel matched all 37 source modules and the application icon. The bootstrap script matched its source. Inno Setup 6.7.3 compiled the Windows x64 installer. Its product version and SHA-256 checksum were verified. The installer is unsigned. Setup was not run.
 
 Release 0.7.1 adds Replace All and Skip All for file conflicts. All 160 tests passed. Separate keyboard checks confirmed that Enter skips one file and Escape cancels. The wheel matched all 37 source modules and the application icon. The bootstrap script matched its source. Inno Setup 6.7.3 compiled the Windows x64 installer. Its product version and SHA-256 checksum were verified. The installer is unsigned. Setup was not run.
+
+Release 0.7.2 adds the optional Voyager theme and makes modern_dark the default. All 162 tests passed. Fresh processes verified the first-launch default and restored Voyager and github_light preferences. Native Windows renders were checked in Details, Grid, Masonry, the item menu and the Theme dialog. The wheel matched all 37 source modules and the application icon. The bootstrap script matched its source. Inno Setup 6.7.3 compiled the Windows x64 installer. Its product version and SHA-256 checksum were verified. The installer is unsigned. Setup was not run.
