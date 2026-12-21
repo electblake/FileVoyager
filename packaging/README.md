@@ -13,7 +13,7 @@ uv run --locked python -m unittest discover -s tests -v
 uv run python packaging\build.py 'C:\Users\shoji\AppData\Local\Programs\Inno Setup 6\ISCC.exe'
 ```
 
-Supply the actual installed compiler path. `pyproject.toml` supplies the wheel and installer version. `uv.lock` supplies all runtime versions and hashes. `uv export --locked` generates the installer requirements. The bootstrap zipapp contains only the installation script, platformdirs, and its license. Build products are ignored by Git. The output is `dist/installer/FileVoyager-Windows-x64-Setup-0.9.0.exe`.
+Supply the actual installed compiler path. `pyproject.toml` supplies the wheel and installer version. `uv.lock` supplies all runtime versions and hashes. `uv export --locked` generates the installer requirements. The bootstrap zipapp contains only the installation script, platformdirs, and its license. Build products are ignored by Git. The output is `dist/installer/FileVoyager-Windows-x64-Setup-0.10.0.exe`.
 
 ## Installation and updates
 
@@ -123,3 +123,5 @@ Release 0.8.0 adds Length sorting. All 167 tests passed. Tests verified both dir
 Release 0.8.1 fixes Masonry for video thumbnails and fills large viewports. All 169 tests passed, including a viewport with 150 videos. The packaged wheel was exercised with Windows Shell thumbnails in Qt’s offscreen environment. Tests covered 120 videos and a separate 56-item mixed folder, all three thumbnail sizes, shortest-column placement, hit testing, scrolling and rapid navigation. All 37 modules, the icon and the bootstrap script matched their sources. Inno Setup 6.7.3 compiled the Windows x64 installer. Its product version and SHA-256 were verified. The installer is unsigned. Setup was not run.
 
 Release 0.9.0 adds the Activity dock and live status messages. All 176 tests passed. The seven Activity tests also passed against the packaged wheel using the installed Python runtime and Qt’s offscreen environment. Checks covered dock persistence, log retention, independent queue controls and status priority. A separate run verified rapid navigation, refresh, sorting and progress counts with two 10,000-entry folders. All 38 modules, the icon and the bootstrap script matched their sources. Inno Setup 6.7.3 compiled the Windows x64 installer. Its product version and SHA-256 were verified. The installer is unsigned. Setup was not run.
+
+Release 0.10.0 adds media progress to Activity. All 180 tests passed. The four media Activity tests also passed against the packaged wheel. A 10,040-entry Windows stress test exercised cold and warm thumbnails, Masonry, navigation and video duration sorting. All 38 Python modules, the icon and the bootstrap matched their sources. Inno Setup 6.7.3 compiled the Windows x64 installer with product version 0.10.0. The installer is unsigned. Setup was not run.
