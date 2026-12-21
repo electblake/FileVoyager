@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Aligned selection and sorting controls on the left and view and filter controls on the right in two rows above the file list.
+- Grouped Select All, Select None and Invert Selection beside Select when enabled.
+
+### Fixed
+
+- Made Masonry select Large (192 px) thumbnails immediately so mixed image shapes appear in variable-height columns without a second size change.
+
 ## [0.10.0] - 2026-12-21
 
 ### Added

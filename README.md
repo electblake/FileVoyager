@@ -30,7 +30,7 @@ Masonry and orientation filters share one image dimensions scan. Its count inclu
 
 ## Browse and preview
 
-- **Switch views.** Use the view and thumbnail size menus above the file list. Choose **Details** for a table, **Grid** for aligned rows, or **Masonry** for columns that follow the proportions of photos and video thumbnails. FileVoyager remembers the view and thumbnail size for each folder.
+- **Switch views.** Use the view and thumbnail size menus above the file list. Choose **Details** for a table, **Grid** for aligned rows, or **Masonry** for columns that follow the proportions of photos and video thumbnails. Choosing **Masonry** sets the thumbnail size to **Large** (192 px). You can change it afterward. FileVoyager remembers the view and thumbnail size for each folder.
 - **Sort items.** Choose **Name**, **Size**, **Type**, **Date modified** or **Length**. For Length, **Ascending** puts still images first among media, followed by videos from shortest to longest. **Descending** reverses the order. Each still counts as one frame. Video durations load in the background.
 - **Filter images.** Choose **Portrait** for taller images or **Landscape** for wider and square images. **Any Orientation** clears this filter.
 - **Filter by file size.** Check one or more ranges or choose **25 GB and up**. Sizes use decimal units (1 MB = 1,000,000 bytes). Each range includes its lower limit and excludes its upper limit. Choose **All sizes** to reset.
@@ -44,7 +44,7 @@ Thumbnails depend on Windows support for each file type. If Windows can’t gene
 
 ## Select items across folders
 
-Turn on **Select** to toggle items with a click. FileVoyager remembers each folder’s selection separately until you close the window. Return to a folder to continue editing its selection.
+Turn on **Select** to show the selection actions and toggle items with a click. FileVoyager remembers each folder’s selection separately until you close the window. Return to a folder to continue editing its selection.
 
 **Select All**, **Select None**, and **Invert Selection** affect all items in the current view, including those scrolled out of sight. Filtered-out items are excluded. File actions apply only to the current folder’s selection.
 

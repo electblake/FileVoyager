@@ -12,7 +12,7 @@ import qt_themes
 from PySide6.QtCore import QItemSelection, QItemSelectionModel, QSettings, Qt
 from PySide6.QtGui import QImage, QPalette
 from PySide6.QtTest import QSignalSpy, QTest
-from PySide6.QtWidgets import QDialogButtonBox, QLineEdit, QMessageBox, QToolBar, QWidget
+from PySide6.QtWidgets import QDialogButtonBox, QLabel, QLineEdit, QMessageBox, QToolBar, QWidget
 from support import QtCase
 
 from filevoyager.thumbnails import ThumbnailCache, ThumbnailKey
@@ -113,31 +113,48 @@ class BrowserTests(QtCase):
         visit(self.first)
         self.assertFalse(window.selection.hasSelection())
 
-    def test_toolbar_centered_over_browser(self):
-        window = self.open_window()
-        window.switch_view(window.grid)
-        toolbar = window.findChild(QToolBar, "itemActionsToolbar")
-        selection = window.select_mode.parentWidget()
-        full_width = selection.sizeHint().width() + toolbar.sizeHint().width()
-        for width, tree, visible in [(full_width + 650, 180, True), (full_width + 520, 220, False),
-                                     (full_width + 150, 360, True)]:
-            window.resize(width, 700)
-            window.centralWidget().setSizes([tree, width - tree])
-            window.flatten_action.setVisible(visible)
-            self.wait_for(lambda: toolbar.width() == toolbar.sizeHint().width()
-                          and selection.width() == selection.sizeHint().width())
-            right = toolbar.widgetForAction(window.flatten_action if visible else window.join_action)
-            self.assertTrue(right.isVisible())
-            left_x = window.select_mode.mapToGlobal(window.select_mode.rect().topLeft()).x()
-            right_x = right.mapToGlobal(right.rect().topRight()).x()
-            center = window.grid.mapToGlobal(window.grid.rect().center()).x()
-            fits = selection.sizeHint().width() + toolbar.sizeHint().width() <= window.grid.width()
-            self.assertEqual(selection.y() == toolbar.y(), fits)
-            if selection.y() == toolbar.y():
-                self.assertAlmostEqual((left_x + right_x) / 2, center, delta=2)
-            else:
-                for bar in (selection, toolbar):
-                    self.assertAlmostEqual(bar.mapToGlobal(bar.rect().center()).x(), center, delta=2)
+    def test_toolbar_groups_stay_at_file_view_edges(self):
+        w = self.open_window()
+        w.navigate(str(self.videos))
+        self.wait_for(lambda: w.current_path == str(self.videos) and not w.pending_restore)
+        actions = w.findChild(QToolBar, "itemActionsToolbar")
+        selection = next(bar for bar in w.findChildren(QToolBar) if w.invert_action in bar.actions())
+        browser = w.views.parentWidget()
+        labels = browser.findChildren(QLabel, options=Qt.FindChildOption.FindDirectChildrenOnly)
+        self.assertEqual([label.text() for label in labels], ["Sort by"])
+        self.assertEqual(w.orientation.accessibleName(), "Orientation")
+        self.assertEqual(w.size_filter.accessibleName(), "File size")
+        for width in (2200, 1340):
+            w.resize(width, 720)
+            w.centralWidget().setSizes([180, width - 180])
+            for mode in ("Details", "Grid", "Masonry"):
+                w.view_mode.setCurrentText(mode)
+                self.wait_for(lambda: not w.pending_restore)
+                for checked in (False, True, False):
+                    w.select_mode.setChecked(checked)
+                    QTest.qWait(25)
+                    self.assertEqual(selection.isVisible(), checked)
+                    self.assertEqual(w.width(), width)
+                    top = [w.select_mode]
+                    if checked:
+                        top.append(selection)
+                        for action in (w.select_all_action, w.select_none_action, w.invert_action):
+                            self.assertTrue(selection.widgetForAction(action).isVisible())
+                    top.extend((actions, w.view_mode, w.icon_size))
+                    bottom = [labels[0], w.sort_property, w.sort_direction, w.orientation, w.size_filter]
+                    for row in (top, bottom):
+                        self.assertEqual(row[0].x(), w.views.x())
+                        self.assertEqual(row[-1].geometry().right(), w.views.geometry().right())
+                        for first, second in zip(row, row[1:]):
+                            self.assertLess(first.geometry().right(), second.x())
+                            self.assertAlmostEqual(first.geometry().center().y(), second.geometry().center().y(), delta=1)
+                        for widget in row:
+                            self.assertTrue(widget.isVisible())
+                            if widget is not actions:
+                                self.assertGreaterEqual(widget.width(), widget.sizeHint().width())
+                    self.assertLess(max(c.geometry().bottom() for c in top), min(c.y() for c in bottom))
+                    previous = selection if checked else w.select_mode
+                    self.assertEqual(actions.x(), previous.geometry().right() + 5)
 
     def test_help_and_quit_menu_lifecycle(self):
         window = self.open_window()

@@ -9,7 +9,7 @@ from PySide6.QtCore import QDir, QEvent, QItemSelection, QItemSelectionModel, QS
 from PySide6.QtGui import QAction, QActionGroup
 from PySide6.QtWidgets import (
     QAbstractItemView, QHBoxLayout, QCheckBox, QComboBox, QHeaderView, QInputDialog, QLabel, QLineEdit,
-    QMainWindow, QMenu, QSplitter, QStackedWidget, QStyle, QTableView, QToolBar, QTreeView,
+    QMainWindow, QMenu, QSizePolicy, QSplitter, QStackedWidget, QStyle, QTableView, QToolBar, QTreeView,
     QVBoxLayout, QWidget,
 )
 
@@ -49,43 +49,6 @@ def execute_item_action(operation, args, refresh_paths, preview_future):
         preview_future.result()
     result = operation(*args)
     return result, {path for path in refresh_paths if Path(path).is_dir()}
-
-
-class GridActions(QWidget):
-    def __init__(self, *bars):
-        super().__init__()
-        self.bars = bars
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-        self.rows = []
-        for bar in bars:
-            row = QHBoxLayout()
-            row.setSpacing(0)
-            row.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-            layout.addLayout(row)
-            row.addWidget(bar)
-            self.rows.append(row)
-        self.positions = list(range(len(bars)))
-
-    def event(self, event):
-        if event.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest):
-            positions = []
-            row = used = 0
-            for bar in self.bars:
-                width = bar.sizeHint().width()
-                if used and used + width > self.width():
-                    row += 1
-                    used = 0
-                positions.append(row)
-                used += width
-            if positions != self.positions:
-                for bar, previous in zip(self.bars, self.positions):
-                    self.rows[previous].removeWidget(bar)
-                for bar, target in zip(self.bars, positions):
-                    self.rows[target].addWidget(bar)
-                self.positions = positions
-        return super().event(event)
 
 
 class ExplorerWindow(QMainWindow):
@@ -246,7 +209,6 @@ class ExplorerWindow(QMainWindow):
         help_menu.addAction("Reset remembered options", lambda: self.preferences.settings.remove("remembered"))
         self.build_toolbar()
         self.build_grid_controls(browser_layout)
-        self.build_actions_toolbar(browser_layout)
         self.file_clipboard = FileClipboard(self)
         self.details.setItemDelegate(CutItemDelegate(self.details))
         self.tree.setItemDelegate(CutItemDelegate(self.tree))
@@ -415,7 +377,6 @@ class ExplorerWindow(QMainWindow):
         self.address.selectAll()
 
     def build_grid_controls(self, layout):
-        display = QToolBar()
         self.view_mode = QComboBox()
         self.view_mode.setAccessibleName("View mode")
         self.view_mode.setToolTip("View mode")
@@ -432,7 +393,6 @@ class ExplorerWindow(QMainWindow):
             self.addAction(action)
             self.view_mode.addItem(label)
         self.view_mode.currentIndexChanged.connect(lambda index: group.actions()[index].trigger())
-        display.addWidget(self.view_mode)
         self.icon_size = QComboBox()
         self.icon_size.setAccessibleName("Thumbnail size")
         self.icon_size.setToolTip("Thumbnail size")
@@ -441,38 +401,43 @@ class ExplorerWindow(QMainWindow):
         self.icon_size.setCurrentIndex(1)
         self.icon_size.currentIndexChanged.connect(self.resize_thumbnails)
         self.icon_size.setEnabled(False)
-        display.addWidget(self.icon_size)
 
-        sort = QToolBar()
-        sort.addWidget(QLabel("Sort by "))
         self.sort_property = QComboBox()
         self.sort_property.setPlaceholderText("Similarity")
         for column, label in enumerate(["Name", "Size", "Type", "Date modified"]):
             self.sort_property.addItem(label, column)
         self.sort_property.addItem("Length", LENGTH_SORT)
         self.sort_property.setCurrentIndex(0)
-        sort.addWidget(self.sort_property)
         self.sort_direction = QComboBox()
         self.sort_direction.addItem("Ascending", Qt.SortOrder.AscendingOrder)
         self.sort_direction.addItem("Descending", Qt.SortOrder.DescendingOrder)
-        sort.addWidget(self.sort_direction)
         self.sort_property.currentIndexChanged.connect(self.sort_grid)
         self.sort_direction.currentIndexChanged.connect(self.sort_grid)
         self.details.horizontalHeader().sortIndicatorChanged.connect(self.sync_sort_controls)
 
-        filter_bar = QToolBar()
-        filter_bar.addWidget(QLabel("Orientation "))
         self.orientation = QComboBox()
+        self.orientation.setAccessibleName("Orientation")
         self.orientation.setEnabled(False)
         self.orientation.addItems(["Any Orientation", "Portrait", "Landscape"])
         self.orientation.currentIndexChanged.connect(self.filter_grid)
-        filter_bar.addWidget(self.orientation)
-        size_bar = QToolBar()
-        size_bar.addWidget(QLabel("File size "))
         self.size_filter = SizeFilter()
         self.size_filter.changed.connect(self.model.set_size_ranges)
-        size_bar.addWidget(self.size_filter)
-        layout.insertWidget(0, GridActions(display, sort, filter_bar, size_bar))
+
+        selection, actions = self.build_actions_toolbar()
+        for index, (left, right) in enumerate((
+            ((self.select_mode, selection, actions), (self.view_mode, self.icon_size)),
+            ((QLabel("Sort by"), self.sort_property, self.sort_direction), (self.orientation, self.size_filter)),
+        )):
+            row = QHBoxLayout()
+            row.setSpacing(4)
+            for control in left:
+                row.addWidget(control, 0, Qt.AlignmentFlag.AlignVCenter)
+            row.addStretch()
+            for control in right:
+                row.addWidget(control, 0, Qt.AlignmentFlag.AlignVCenter)
+            layout.insertLayout(index, row)
+        self.select_mode.toggled.connect(selection.setVisible)
+        selection.setVisible(self.select_mode.isChecked())
 
     def sort_grid(self):
         self.activity.dismiss_notice()
@@ -489,22 +454,21 @@ class ExplorerWindow(QMainWindow):
         self.model.set_orientation(self.orientation.currentText() if index else "")
         self.update_status()
 
-    def build_actions_toolbar(self, layout):
+    def build_actions_toolbar(self):
         self.folder_selections = {}
         toolbar = QToolBar("Selected items")
         toolbar.setObjectName("itemActionsToolbar")
         toolbar.setMovable(False)
+        toolbar.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         selection = QToolBar("Selection")
         selection.setMovable(False)
-        layout.insertWidget(0, GridActions(selection, toolbar))
+        selection.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.select_mode = QCheckBox("Select")
         self.select_mode.setToolTip(
             "On: click to toggle individual selections without holding keys; drag to select. "
             "Off: click to replace selection; drag items to move them. Alt-drag creates shortcuts.")
         self.select_mode.setChecked(self.preferences.settings.value("interaction/select_mode", False, type=bool))
         self.select_mode.toggled.connect(self.set_select_mode)
-        self.set_select_mode(self.select_mode.isChecked())
-        selection.addWidget(self.select_mode)
         self.select_all_action = selection.addAction("Select All", self.select_all_items)
         self.select_none_action = selection.addAction("Select None", self.selection.clearSelection)
         self.invert_action = selection.addAction("Invert Selection", self.invert_selection)
@@ -520,6 +484,8 @@ class ExplorerWindow(QMainWindow):
             "Move nested files into each selected folder and remove its emptied subfolders")
         self.selection.selectionChanged.connect(self.update_item_actions)
         self.update_item_actions()
+        self.set_select_mode(self.select_mode.isChecked())
+        return selection, toolbar
 
     def set_select_mode(self, checked):
         mode = (QAbstractItemView.SelectionMode.MultiSelection if checked
@@ -882,6 +848,10 @@ class ExplorerWindow(QMainWindow):
         self.capture_scroll()
         name = {self.details: "details", self.grid: "grid", "masonry": "masonry"}[view]
         self.folder_state["view"] = name
+        if name == "masonry":
+            with QSignalBlocker(self.icon_size):
+                self.icon_size.setCurrentText("Large")
+            self.apply_thumbnail_size()
         if self.views.currentWidget() is self.grid and view is not self.details and not self.pending_restore:
             # The shared thumbnail view anchors by item during reflow, not by raw scroll pixels.
             self.show_view(name)
@@ -893,9 +863,12 @@ class ExplorerWindow(QMainWindow):
         self.show_view(name)
         self.schedule_scroll_restore()
 
-    def resize_thumbnails(self):
+    def apply_thumbnail_size(self):
         self.folder_state["size"] = self.icon_size.currentData()
-        self.grid.set_thumbnail_size(self.icon_size.currentData())
+        self.grid.set_thumbnail_size(self.folder_state["size"])
+
+    def resize_thumbnails(self):
+        self.apply_thumbnail_size()
         self.thumbnails.invalidate()
 
     def directory_loaded(self, path):

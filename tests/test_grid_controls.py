@@ -291,8 +291,8 @@ class GridControlTests(QtCase):
         self.show_grid()
         w = self.window
         w.resize(2300, 1450)
-        w.icon_size.setCurrentText("Small")
         w.view_mode.setCurrentText("Masonry")
+        w.icon_size.setCurrentText("Small")
         grid = w.grid
         self.wait_for(lambda: len(grid.visible_rows()) > 128 and grid.tiles
                       and all(grid.tile(i).height() == grid.width_px + grid.caption for i in grid.visible_rows()), 15)
@@ -322,6 +322,35 @@ class GridControlTests(QtCase):
             release.set()
             self.wait_for(lambda: w.model.dimensions_ready)
 
+    def test_masonry_starts_large_from_every_grid_size(self):
+        for i, size in enumerate([(60, 120), (120, 60), (90, 90)] * 8):
+            Image.new("RGB", size).save(self.folder / f"{i:02}.png")
+        self.show_grid()
+        w = self.window
+        grid = w.grid
+        self.select(2)
+        chosen = w.selected_item_paths()
+        for size in ("Small", "Medium", "Large"):
+            w.view_mode.setCurrentText("Grid")
+            w.icon_size.setCurrentText(size)
+            grid.executeDelayedItemsLayout()
+            self.assertEqual(len({grid.tile(i).height() for i in range(3)}), 1)
+            w.view_mode.setCurrentText("Masonry")
+            self.assertEqual(w.icon_size.currentText(), "Large")
+            self.assertEqual(grid.iconSize().width(), 192)
+            self.assertEqual(w.folder_state["size"], 192)
+            self.wait_for(lambda: w.model.dimensions_ready and grid.tiles)
+            grid.executeDelayedItemsLayout()
+            automatic = [grid.tile(i) for i in range(24)]
+            self.assertEqual(len({tile.height() for tile in automatic[:3]}), 3)
+            w.icon_size.setCurrentText("Small")
+            grid.executeDelayedItemsLayout()
+            self.assertEqual(grid.iconSize().width(), 80)
+            w.icon_size.setCurrentText("Large")
+            grid.executeDelayedItemsLayout()
+            self.assertEqual([grid.tile(i) for i in range(24)], automatic)
+            self.assertEqual(w.selected_item_paths(), chosen)
+
     def test_display_controls_and_rotated_photos(self):
         for i, rotation in enumerate([1, 6, 8, 5, 7]):
             exif = Image.Exif()
@@ -340,21 +369,13 @@ class GridControlTests(QtCase):
         chosen = w.selected_item_paths()
         w.view_mode.setCurrentText("Masonry")
         self.wait_for(lambda: grid.tiles and grid.tile(0).height() < grid.tile(1).height())
-        controls = w.view_mode.parent().parent()
-        wide = sum(bar.sizeHint().width() for bar in controls.bars) + 800
-        for width, size in [(900, "Small"), (wide, "Large"), (1200, "Medium")]:
+        for width, size in [(900, "Small"), (1800, "Large"), (1200, "Medium")]:
             w.resize(width, 780)
             w.icon_size.setCurrentText(size)
             self.wait_for(lambda: grid.ncols == round((grid.viewport().width() + 6) / (w.icon_size.currentData() + 6)))
             self.assertEqual(grid.tile(0).height() - grid.caption, round(grid.width_px * 2 / 3))
             for row in range(1, 5):
                 self.assertEqual(grid.tile(row).height() - grid.caption, round(grid.width_px * 3 / 2))
-            if width == wide:
-                left = w.view_mode.parent()
-                right = w.size_filter.parent()
-                self.wait_for(lambda: left.geometry().center().y() == right.geometry().center().y())
-                center = (left.mapTo(w, left.rect().topLeft()).x() + right.mapTo(w, right.rect().topRight()).x()) / 2
-                self.assertAlmostEqual(center, grid.mapTo(w, grid.rect().center()).x(), delta=2)
         w.view_mode.setCurrentText("Grid")
         self.assertEqual(len({grid.tile(i).height() for i in range(5)}), 1)
         w.view_mode.setCurrentText("Details")
