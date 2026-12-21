@@ -1,15 +1,17 @@
 from concurrent.futures import ThreadPoolExecutor
+from itertools import groupby
 import json
 import os
 from pathlib import Path
 import subprocess
 
 import qt_themes
-from PySide6.QtCore import QDir, QEvent, QItemSelectionModel, QSignalBlocker, QTimer, Qt
+from PySide6.QtCore import QDir, QEvent, QItemSelection, QItemSelectionModel, QSignalBlocker, QTimer, Qt
 from PySide6.QtGui import QAction, QActionGroup
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QHeaderView, QInputDialog, QLabel, QLineEdit,
+    QAbstractItemView, QBoxLayout, QCheckBox, QComboBox, QHeaderView, QInputDialog, QLabel, QLineEdit,
     QMainWindow, QMenu, QSplitter, QStackedWidget, QStyle, QTableView, QToolBar, QTreeView,
+    QVBoxLayout, QWidget,
 )
 
 from filevoyager.grid import ThumbnailGrid
@@ -44,6 +46,25 @@ def execute_item_action(operation, args, refresh_paths, preview_future):
         preview_future.result()
     result = operation(*args)
     return result, {path for path in refresh_paths if Path(path).is_dir()}
+
+
+class GridActions(QWidget):
+    def __init__(self, selection, actions):
+        super().__init__()
+        self.bars = selection, actions
+        self.row = QBoxLayout(QBoxLayout.Direction.TopToBottom, self)
+        self.row.setContentsMargins(0, 0, 0, 0)
+        self.row.setSpacing(0)
+        for bar in self.bars:
+            self.row.addWidget(bar, alignment=Qt.AlignmentFlag.AlignHCenter)
+        self.row.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+
+    def event(self, event):
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest):
+            width = sum(bar.sizeHint().width() for bar in self.bars)
+            self.row.setDirection(QBoxLayout.Direction.TopToBottom if width > self.width()
+                                  else QBoxLayout.Direction.LeftToRight)
+        return super().event(event)
 
 
 class ExplorerWindow(QMainWindow):
@@ -142,7 +163,12 @@ class ExplorerWindow(QMainWindow):
         self.views.addWidget(self.grid)
         splitter = QSplitter()
         splitter.addWidget(self.tree)
-        splitter.addWidget(self.views)
+        browser = QWidget()
+        browser_layout = QVBoxLayout(browser)
+        browser_layout.setContentsMargins(0, 0, 0, 0)
+        browser_layout.setSpacing(0)
+        browser_layout.addWidget(self.views)
+        splitter.addWidget(browser)
         splitter.setSizes([240, 940])
         splitter.setCollapsible(0, False)
         splitter.setCollapsible(1, False)
@@ -187,7 +213,7 @@ class ExplorerWindow(QMainWindow):
         help_menu.addAction("Install in File Explorer", self.show_explorer_install)
         help_menu.addAction("Reset remembered options", lambda: self.preferences.settings.remove("remembered"))
         self.build_toolbar()
-        self.build_actions_toolbar()
+        self.build_actions_toolbar(browser_layout)
         self.file_clipboard = FileClipboard(self)
         self.details.setItemDelegate(CutItemDelegate(self.details))
         self.tree.setItemDelegate(CutItemDelegate(self.tree))
@@ -363,12 +389,14 @@ class ExplorerWindow(QMainWindow):
         self.address.setFocus()
         self.address.selectAll()
 
-    def build_actions_toolbar(self):
-        self.addToolBarBreak()
+    def build_actions_toolbar(self, layout):
+        self.folder_selections = {}
         toolbar = QToolBar("Selected items")
         toolbar.setObjectName("itemActionsToolbar")
         toolbar.setMovable(False)
-        self.addToolBar(toolbar)
+        selection = QToolBar("Selection")
+        selection.setMovable(False)
+        layout.insertWidget(0, GridActions(selection, toolbar))
         self.select_mode = QCheckBox("Select")
         self.select_mode.setToolTip(
             "On: click to toggle individual selections without holding keys; drag to select. "
@@ -376,8 +404,10 @@ class ExplorerWindow(QMainWindow):
         self.select_mode.setChecked(self.preferences.settings.value("interaction/select_mode", False, type=bool))
         self.select_mode.toggled.connect(self.set_select_mode)
         self.set_select_mode(self.select_mode.isChecked())
-        toolbar.addWidget(self.select_mode)
-        toolbar.addSeparator()
+        selection.addWidget(self.select_mode)
+        self.select_all_action = selection.addAction("Select All", self.select_all_items)
+        self.select_none_action = selection.addAction("Select None", self.selection.clearSelection)
+        self.invert_action = selection.addAction("Invert Selection", self.invert_selection)
         self.pack_action = toolbar.addAction("Pack to Folder…", self.show_pack_dialog)
         self.pack_action.setToolTip("Move or copy selected items into a new folder")
         self.join_action = toolbar.addAction("Join to Folder…", self.show_join_dialog)
@@ -397,6 +427,46 @@ class ExplorerWindow(QMainWindow):
         for view in (self.details, self.grid):
             view.setSelectionMode(mode)
         self.preferences.settings.setValue("interaction/select_mode", checked)
+
+    def select_all_items(self):
+        self.select_grid(QItemSelectionModel.SelectionFlag.ClearAndSelect)
+
+    def invert_selection(self):
+        self.select_grid(QItemSelectionModel.SelectionFlag.Toggle)
+
+    def select_grid(self, command):
+        root = self.grid.rootIndex()
+        count = self.model.rowCount(root)
+        if count:
+            items = QItemSelection(self.model.index(0, 0, root), self.model.index(count - 1, 0, root))
+            self.selection.select(items, command | QItemSelectionModel.SelectionFlag.Rows)
+
+    def save_folder_selection(self):
+        folder = self.files.current
+        if self.select_mode.isChecked() and folder is not None and folder.loaded:
+            # Similarity ordering has been cleared, so spans refer to source rows.
+            names = {folder.children[row].record.name
+                     for span in self.selection.selection() if span.left() == 0
+                     for row in range(span.top(), span.bottom() + 1)}
+            if names:
+                self.folder_selections[folder] = names
+            else:
+                self.folder_selections.pop(folder, None)
+
+    def restore_folder_selection(self):
+        folder = self.files.current
+        if self.select_mode.isChecked() and folder in self.folder_selections:
+            names = self.folder_selections.pop(folder)
+            root = self.grid.rootIndex()
+            items = QItemSelection()
+            for selected, nodes in groupby(folder.children, lambda node: node.record.name in names):
+                if selected:
+                    first = last = next(nodes).row
+                    for node in nodes:
+                        last = node.row
+                    items.select(self.model.index(first, 0, root), self.model.index(last, 0, root))
+            self.selection.select(items, QItemSelectionModel.SelectionFlag.Select
+                                  | QItemSelectionModel.SelectionFlag.Rows)
 
     def update_item_actions(self, *args):
         available = self.action_future is None and self.selection.hasSelection()
@@ -628,6 +698,7 @@ class ExplorerWindow(QMainWindow):
         self.file_clipboard.update()
         if self.model.ranks is not None:
             self.clear_image_order()
+        self.save_folder_selection()
         self.similarity_dock.set_folder(path)
         self.folder_state = self.preferences.load(path, media_folder)
         self.pending_restore = True
@@ -641,6 +712,8 @@ class ExplorerWindow(QMainWindow):
         self.selection.clear()
         self.details.setRootIndex(root)
         self.grid.setRootIndex(root)
+        if self.files.current.loaded:
+            self.restore_folder_selection()
         view = {"grid": self.grid, "details": self.details}[self.folder_state["view"]]
         self.views.setCurrentWidget(view)
         self.view_actions[view].setChecked(True)
@@ -693,6 +766,7 @@ class ExplorerWindow(QMainWindow):
 
     def directory_loaded(self, path):
         if QDir.cleanPath(path) == QDir.cleanPath(self.current_path):
+            self.restore_folder_selection()
             if (self.pack_anchor is not None and self.action_future is None
                     and self.files.current not in self.files.pending):
                 self.pending_restore = True
@@ -754,6 +828,10 @@ class ExplorerWindow(QMainWindow):
     def update_status(self, *args):
         count = self.model.rowCount(self.details.rootIndex())
         selected = selected_row_count(self.selection)
+        loaded = self.files.current is not None and self.files.current.loaded
+        self.select_all_action.setEnabled(loaded and selected < count)
+        self.select_none_action.setEnabled(selected > 0)
+        self.invert_action.setEnabled(loaded and count > 0)
         self.status.setText(f"{count:,} items   ·   {selected:,} selected")
 
     def update_preview_selection(self, *args):

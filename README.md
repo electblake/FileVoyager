@@ -20,6 +20,12 @@ To add **Open in FileVoyager** to the right-click menu for folders, folder backg
 
 Thumbnails depend on Windows support for each file type. If Windows can’t generate a thumbnail, the preview may be blank.
 
+## Select items across folders
+
+Turn on **Select** to toggle items with a click. FileVoyager remembers each folder’s selection separately until you close the window. Return to a folder to continue editing its selection.
+
+**Select All**, **Select None**, and **Invert Selection** affect the entire current folder, including items outside the visible area. File actions apply only to the current folder’s selection.
+
 ## Pack files into a folder
 
 - Turn on **Select** and click the files or folders you want to group.

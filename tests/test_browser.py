@@ -12,7 +12,7 @@ import qt_themes
 from PySide6.QtCore import QItemSelection, QItemSelectionModel, QSettings, Qt
 from PySide6.QtGui import QImage
 from PySide6.QtTest import QSignalSpy, QTest
-from PySide6.QtWidgets import QDialogButtonBox, QLineEdit, QMessageBox, QWidget
+from PySide6.QtWidgets import QDialogButtonBox, QLineEdit, QMessageBox, QToolBar, QWidget
 from support import QtCase
 
 from filevoyager.thumbnails import ThumbnailCache, ThumbnailKey
@@ -54,6 +54,90 @@ class BrowserTests(QtCase):
         self.wait_for(lambda: window.current_path == str(self.first))
         self.wait_for(lambda: window.model.rowCount(window.details.rootIndex()) == 601)
         return window
+
+    def test_bulk_selection_and_folder_memory(self):
+        window = self.open_window()
+        window.switch_view(window.grid)
+        window.select_mode.setChecked(True)
+
+        def visit(folder):
+            window.navigate(str(folder))
+            self.wait_for(lambda: window.current_path == str(folder) and window.files.current.loaded)
+
+        def toggle(row):
+            index = window.model.index(row, 0, window.grid.rootIndex())
+            window.selection.select(index, QItemSelectionModel.SelectionFlag.Toggle
+                                    | QItemSelectionModel.SelectionFlag.Rows)
+
+        window.select_all_action.trigger()
+        self.assertEqual(len(window.selected_item_paths()), 601)
+        self.assertFalse(window.select_all_action.isEnabled())
+        self.assertTrue(window.pack_action.isEnabled())
+        self.assertFalse(window.flatten_action.isEnabled())
+        toggle(0)
+        window.invert_action.trigger()
+        self.assertEqual(window.selected_item_paths(), (self.first / "folder.png",))
+        self.assertTrue(window.join_action.isEnabled())
+        self.assertTrue(window.flatten_action.isEnabled())
+        window.select_none_action.trigger()
+        self.assertFalse(window.pack_action.isEnabled())
+        toggle(1)
+        toggle(600)
+        selected = set(window.selected_item_paths())
+        visit(self.second)
+        self.assertFalse(window.selection.hasSelection())
+        toggle(2)
+        other = window.selected_item_paths()
+        visit(self.first)
+        self.assertEqual(set(window.selected_item_paths()), selected)
+        toggle(1)
+        remaining = window.selected_item_paths()
+        self.assertEqual(len(remaining), 1)
+        visit(self.second)
+        self.assertEqual(window.selected_item_paths(), other)
+        window.select_none_action.trigger()
+        visit(self.first)
+        self.assertEqual(window.selected_item_paths(), remaining)
+        visit(self.second)
+        self.assertFalse(window.selection.hasSelection())
+        for number in range(3):
+            folder = self.root / f"empty-{number}"
+            folder.mkdir()
+            visit(folder)
+            self.assertFalse(window.invert_action.isEnabled())
+        self.assertFalse(window.files.is_loaded(str(self.first)))
+        visit(self.first)
+        self.assertEqual(window.selected_item_paths(), remaining)
+        window.select_mode.setChecked(False)
+        visit(self.second)
+        visit(self.first)
+        self.assertFalse(window.selection.hasSelection())
+
+    def test_toolbar_centered_over_browser(self):
+        window = self.open_window()
+        window.switch_view(window.grid)
+        toolbar = window.findChild(QToolBar, "itemActionsToolbar")
+        selection = window.select_mode.parentWidget()
+        full_width = selection.sizeHint().width() + toolbar.sizeHint().width()
+        for width, tree, visible in [(full_width + 650, 180, True), (full_width + 520, 220, False),
+                                     (full_width + 150, 360, True)]:
+            window.resize(width, 700)
+            window.centralWidget().setSizes([tree, width - tree])
+            window.flatten_action.setVisible(visible)
+            self.wait_for(lambda: toolbar.width() == toolbar.sizeHint().width()
+                          and selection.width() == selection.sizeHint().width())
+            right = toolbar.widgetForAction(window.flatten_action if visible else window.join_action)
+            self.assertTrue(right.isVisible())
+            left_x = window.select_mode.mapToGlobal(window.select_mode.rect().topLeft()).x()
+            right_x = right.mapToGlobal(right.rect().topRight()).x()
+            center = window.grid.mapToGlobal(window.grid.rect().center()).x()
+            fits = selection.sizeHint().width() + toolbar.sizeHint().width() <= window.grid.width()
+            self.assertEqual(selection.y() == toolbar.y(), fits)
+            if selection.y() == toolbar.y():
+                self.assertAlmostEqual((left_x + right_x) / 2, center, delta=2)
+            else:
+                for bar in (selection, toolbar):
+                    self.assertAlmostEqual(bar.mapToGlobal(bar.rect().center()).x(), center, delta=2)
 
     def test_help_and_quit_menu_lifecycle(self):
         window = self.open_window()

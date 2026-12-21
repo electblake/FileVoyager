@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added per-folder selection memory for the current session in Select mode.
+- Added Select All, Select None, and Invert Selection for the entire current folder, including items outside the visible area.
+
+### Changed
+
+- Centered selection and file actions above the file list and arranged them in two rows in narrow panes.
+
 ### Fixed
 
 - Fixed a terminal window opening when using “Open in FileVoyager” after an upgrade. Setup now refreshes existing File Explorer commands.
