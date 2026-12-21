@@ -19,26 +19,34 @@ MEDIA_SUFFIXES = IMAGE_SUFFIXES | frozenset({
 })
 
 
-def read_orientations(records, cached, cancelled):
+def read_dimensions(records, cached, cancelled, publish):
     suffixes = tuple(IMAGE_SUFFIXES)
-    orientations = {}
+    ratios = {}
+    batch = {}
+    batch_size = 256
     for record in records:
         if cancelled.is_set():
             return
         if record.directory or not record.name.lower().endswith(suffixes):
             continue
         if record in cached:
-            orientations[record] = cached[record]
+            ratios[record] = cached[record]
         else:
             with Image.open(record.path) as image:
-                orientations[record] = "Portrait" if image.width / image.height < 1 else "Landscape"
-    return orientations
+                ratios[record] = batch[record] = image.width / image.height
+            if len(batch) == batch_size:
+                publish(cancelled, batch)
+                batch = {}
+                batch_size *= 2
+    return ratios
 
 
 class ThumbnailModel(QSortFilterProxyModel):
     """Paint only from memory. Thumbnail requests happen in the controller."""
 
     orientationChanged = Signal()
+    dimensionsChanged = Signal()
+    batchReady = Signal(object, object)
 
     def __init__(self, source, cache, parent=None):
         super().__init__(parent)
@@ -49,38 +57,78 @@ class ThumbnailModel(QSortFilterProxyModel):
         source.rowsAboutToBeRemoved.connect(self.clear_order_keys)
         source.modelAboutToBeReset.connect(self.clear_order_keys)
         source.dataChanged.connect(self.clear_order_keys)
+        self.size_ranges = ()
         self.requested_orientation = ""
         self.orientation = ""
-        self.orientations = {}
+        self.ratios = {}
+        self.dimensions_ready = False
+        self.masonry = False
+        self.batchReady.connect(self.publish_dimensions)
         self.orientation_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="orientation")
         self.orientation_future = None
         self.orientation_timer = QTimer(self)
         self.orientation_timer.setInterval(16)
         self.orientation_timer.timeout.connect(self.finish_orientations)
-        source.directoryScanned.connect(self.refresh_orientations)
+        source.directoryScanned.connect(self.directory_scanned)
         self.setSourceModel(source)
+
+    def set_masonry(self, enabled):
+        self.masonry = enabled
+        if enabled and not self.dimensions_ready:
+            self.refresh_orientations()
+        elif not enabled and not self.requested_orientation and self.orientation_future is not None:
+            self.cancel_orientation.set()
+
+    def clear_dimensions(self):
+        self.dimensions_ready = False
+        if self.orientation_future is not None:
+            self.cancel_orientation.set()
+        self.ratios = {}
+
+    def publish_dimensions(self, token, batch):
+        if self.masonry and self.orientation_future is not None and token is self.cancel_orientation and not token.is_set():
+            self.ratios.update(batch)
+            self.dimensionsChanged.emit()
+
+    def tile_ratios(self, root):
+        if self.ranks is None and not self.orientation and not self.size_ranges:
+            nodes = self.mapToSource(root).internalPointer().children
+        else:
+            nodes = (self.mapToSource(self.index(row, 0, root)).internalPointer()
+                     for row in range(self.rowCount(root)))
+        return (self.ratios.get(node.record) for node in nodes)
+
+    def set_size_ranges(self, ranges):
+        self.beginFilterChange()
+        self.size_ranges = ranges
+        self.endFilterChange(QSortFilterProxyModel.Direction.Rows)
+        self.orientationChanged.emit()
 
     def set_orientation(self, orientation):
         self.requested_orientation = orientation
         if not orientation:
-            if self.orientation_future is not None:
+            if not self.masonry and self.orientation_future is not None:
                 self.cancel_orientation.set()
-            self.apply_orientation({})
-        elif self.orientation:
-            self.apply_orientation(self.orientations)
+            self.apply_orientation()
+        elif self.orientation or self.dimensions_ready:
+            self.apply_orientation()
         else:
-            self.refresh_orientations(self.sourceModel().current.path)
+            self.refresh_orientations()
 
-    def apply_orientation(self, orientations):
+    def apply_orientation(self):
         self.beginFilterChange()
-        self.orientations = orientations
         self.orientation = self.requested_orientation
         self.endFilterChange(QSortFilterProxyModel.Direction.Rows)
         self.orientationChanged.emit()
 
-    def refresh_orientations(self, path):
+    def directory_scanned(self, path):
+        if path == self.sourceModel().current.path:
+            self.dimensions_ready = False
+            self.refresh_orientations()
+
+    def refresh_orientations(self):
         root = self.sourceModel().current
-        if not self.requested_orientation or path != root.path or not root.loaded:
+        if not (self.requested_orientation or self.masonry) or not root.loaded:
             return
         if self.orientation_future is not None:
             if root.records is not self.orientation_records:
@@ -89,7 +137,7 @@ class ThumbnailModel(QSortFilterProxyModel):
         self.orientation_records = root.records
         self.cancel_orientation = Event()
         self.orientation_future = self.orientation_worker.submit(
-            read_orientations, root.records, self.orientations, self.cancel_orientation)
+            read_dimensions, root.records, self.ratios.copy(), self.cancel_orientation, self.batchReady.emit)
         self.orientation_timer.start()
 
     def finish_orientations(self):
@@ -101,15 +149,26 @@ class ThumbnailModel(QSortFilterProxyModel):
         self.orientation_records = None
         result = future.result()
         if self.cancel_orientation.is_set():
-            self.refresh_orientations(self.sourceModel().current.path)
-        elif result != self.orientations or self.orientation != self.requested_orientation:
-            self.apply_orientation(result)
+            self.refresh_orientations()
+        else:
+            self.dimensions_ready = True
+            self.ratios = result
+            if self.requested_orientation:
+                self.apply_orientation()
+            if self.masonry:
+                self.dimensionsChanged.emit()
 
     def filterAcceptsRow(self, row, parent):
-        if not self.orientation or not parent.isValid():
+        if not parent.isValid() or not (self.orientation or self.size_ranges):
             return True
         record = parent.internalPointer().children[row].record
-        return self.orientations.get(record) == self.orientation
+        if self.size_ranges and (record.directory or not any(
+                low <= record.size < high for low, high in self.size_ranges)):
+            return False
+        if not self.orientation:
+            return True
+        ratio = self.ratios.get(record)
+        return ratio is not None and (ratio < 1) == (self.orientation == "Portrait")
 
     def close(self):
         self.orientation_timer.stop()

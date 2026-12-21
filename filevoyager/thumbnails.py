@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import os
 
-from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtCore import QObject, QTimer, Qt, Signal
 from PySide6.QtGui import QIcon, QPixmap
 
 from filevoyager.models import MEDIA_EXTENSIONS
@@ -15,7 +15,11 @@ def load_existing_thumbnail(load_image, path, pixels):
     """Check queued files on the worker before asking the Shell to extract."""
     if not os.path.isfile(path):
         return None
-    return load_image(path, pixels, pixels)
+    image = load_image(path, pixels, pixels)
+    if max(image.width(), image.height()) != pixels:
+        image = image.scaled(pixels, pixels, Qt.AspectRatioMode.KeepAspectRatio,
+                             Qt.TransformationMode.SmoothTransformation)
+    return image
 
 
 @dataclass(frozen=True)
@@ -116,7 +120,6 @@ class ThumbnailController(QObject):
             return
         source = self.model.sourceModel()
         ratio = self.grid.devicePixelRatioF()
-        pixels = round(self.grid.iconSize().width() * ratio)
         root = self.grid.rootIndex()
         active_keys = {key for generation, key in self.active.values()
                        if generation == self.generation}
@@ -128,6 +131,9 @@ class ThumbnailController(QObject):
             if path.rpartition(".")[2].lower() not in MEDIA_EXTENSIONS or source.isDir(source_index):
                 continue
             modified, size = source.file_metadata(source_index)
+            tile = self.grid.tile(row)
+            edge = max(tile.width(), tile.height() - self.grid.caption)
+            pixels = min(2048, round(edge * ratio))
             key = ThumbnailKey(path, modified, size, pixels, ratio)
             self.model.keys[path] = key
             if (self.model.cache.get(key) is None and key not in active_keys
@@ -175,8 +181,7 @@ class ThumbnailController(QObject):
             index = self.model.mapFromSource(source.index(key.path))
             if index.isValid() and self.model.keys.get(key.path) == key:
                 changed.append(index)
-        # Thumbnail geometry never changes. Repaint cells without model notifications,
-        # which can cause QListView to schedule another layout of the whole directory.
+        # Only dimension batches change geometry. Thumbnail arrivals just repaint cells.
         for index in changed:
             rect = self.grid.visualRect(index)
             if rect.intersects(self.grid.viewport().rect()):

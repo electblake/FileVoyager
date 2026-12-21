@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from filevoyager.grid import ThumbnailGrid
+from filevoyager.size_filter import SizeFilter
 from filevoyager.models import FileModel, MEDIA_EXTENSIONS, ThumbnailModel
 from filevoyager.preferences import FolderPreferences
 from filevoyager.directory_tree import DirectoryTreeModel, path_key
@@ -49,9 +50,9 @@ def execute_item_action(operation, args, refresh_paths, preview_future):
 
 
 class GridActions(QWidget):
-    def __init__(self, selection, actions):
+    def __init__(self, *bars):
         super().__init__()
-        self.bars = selection, actions
+        self.bars = bars
         self.row = QBoxLayout(QBoxLayout.Direction.TopToBottom, self)
         self.row.setContentsMargins(0, 0, 0, 0)
         self.row.setSpacing(0)
@@ -376,7 +377,7 @@ class ExplorerWindow(QMainWindow):
         toolbar.addSeparator()
         group = QActionGroup(self)
         self.view_actions = {}
-        for label, view in [("Details", self.details), ("Grid", self.grid)]:
+        for label, view in [("Details", self.details), ("Grid", self.grid), ("Masonry", "masonry")]:
             action = QAction(label, self)
             action.setCheckable(True)
             action.setChecked(view is self.details)
@@ -417,13 +418,16 @@ class ExplorerWindow(QMainWindow):
         filter_bar = QToolBar()
         filter_bar.addWidget(QLabel("Orientation "))
         self.orientation = QComboBox()
+        self.orientation.setEnabled(False)
         self.orientation.addItems(["Any Orientation", "Portrait", "Landscape"])
         self.orientation.currentIndexChanged.connect(self.filter_grid)
         filter_bar.addWidget(self.orientation)
-        controls = GridActions(sort, filter_bar)
-        layout.insertWidget(0, controls)
-        controls.hide()
-        self.views.currentChanged.connect(lambda: controls.setVisible(self.views.currentWidget() is self.grid))
+        size_bar = QToolBar()
+        size_bar.addWidget(QLabel("File size "))
+        self.size_filter = SizeFilter()
+        self.size_filter.changed.connect(self.model.set_size_ranges)
+        size_bar.addWidget(self.size_filter)
+        layout.insertWidget(0, GridActions(sort, filter_bar, size_bar))
 
     def sort_grid(self):
         self.sort_direction.setEnabled(True)
@@ -753,7 +757,11 @@ class ExplorerWindow(QMainWindow):
         self.file_clipboard.update()
         if self.model.ranks is not None:
             self.clear_image_order()
+        self.model.set_masonry(False)
         self.orientation.setCurrentIndex(0)
+        self.model.clear_dimensions()
+        if any(check.isChecked() for check in self.size_filter.checks):
+            self.size_filter.clear()
         self.save_folder_selection()
         self.similarity_dock.set_folder(path)
         self.folder_state = self.preferences.load(path, media_folder)
@@ -770,10 +778,8 @@ class ExplorerWindow(QMainWindow):
         self.grid.setRootIndex(root)
         if self.files.current.loaded:
             self.restore_folder_selection()
-        view = {"grid": self.grid, "details": self.details}[self.folder_state["view"]]
-        self.views.setCurrentWidget(view)
-        self.view_actions[view].setChecked(True)
-        self.icon_size.setEnabled(view is self.grid)
+        self.show_view(self.folder_state["view"])
+        self.orientation.setEnabled(True)
         self.sync_tree()
         self.update_navigation_actions()
         self.update_status()
@@ -804,17 +810,31 @@ class ExplorerWindow(QMainWindow):
         if path:
             self.navigate(path)
 
+    def show_view(self, name):
+        masonry = name == "masonry"
+        view = self.details if name == "details" else self.grid
+        if self.grid.masonry != masonry:
+            self.grid.masonry = masonry
+            self.grid.scheduleDelayedItemsLayout()
+        self.model.set_masonry(masonry)
+        self.view_actions["masonry" if masonry else view].setChecked(True)
+        self.views.setCurrentWidget(view)
+        self.icon_size.setEnabled(view is self.grid)
+
     def switch_view(self, view):
         self.pack_anchor = None
         self.capture_scroll()
-        if view is self.details:
-            self.orientation.setCurrentIndex(0)
-        self.folder_state["view"] = "grid" if view is self.grid else "details"
+        name = {self.details: "details", self.grid: "grid", "masonry": "masonry"}[view]
+        self.folder_state["view"] = name
+        if self.views.currentWidget() is self.grid and view is not self.details and not self.pending_restore:
+            # The shared thumbnail view anchors by item during reflow, not by raw scroll pixels.
+            self.show_view(name)
+            self.grid.executeDelayedItemsLayout()
+            self.thumbnails.invalidate()
+            return
         self.pending_restore = True
         self.thumbnails.set_enabled(False)
-        self.view_actions[view].setChecked(True)
-        self.views.setCurrentWidget(view)
-        self.icon_size.setEnabled(view is self.grid)
+        self.show_view(name)
         self.schedule_scroll_restore()
 
     def resize_thumbnails(self):
@@ -865,7 +885,7 @@ class ExplorerWindow(QMainWindow):
         if not self.pending_restore:
             return
         view = self.views.currentWidget()
-        vertical, horizontal = self.folder_state[self.folder_state["view"]]
+        vertical, horizontal = self.folder_state["grid" if view is self.grid else "details"]
         if self.pack_anchor is not None:
             path, offset = self.pack_anchor
             self.pack_anchor = None

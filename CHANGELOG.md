@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added Masonry alongside Details and Grid. Images keep their proportions and fill the shortest column first. FileVoyager remembers the chosen view for each folder.
+- Added a File size menu with multiple selectable ranges, a 25 GB and up shortcut, and an All sizes reset.
+
+### Changed
+
+- Arranged Grid thumbnails in aligned 4:3 areas with 6 px gaps. Resizing keeps the visible item in view.
+- Shared sorting, orientation, and file-size filters across all three views. Switching views preserves the selection and active filters.
+
 ## [0.6.1] - 2026-12-21
 
 ### Added

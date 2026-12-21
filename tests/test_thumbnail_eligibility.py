@@ -6,6 +6,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 
+from PySide6.QtGui import QImage
+
 from filevoyager.thumbnails import ThumbnailController, ThumbnailKey, load_existing_thumbnail
 
 
@@ -15,7 +17,7 @@ class ThumbnailEligibilityTests(unittest.TestCase):
             path = Path(directory) / "deleted.jpg"
             path.write_bytes(b"image")
             path.unlink()
-            loader = Mock()
+            loader = Mock(return_value=QImage(128, 96, QImage.Format.Format_RGB32))
             self.assertIsNone(worker.submit(load_existing_thumbnail, loader, str(path), 128).result())
             self.assertIsNone(worker.submit(load_existing_thumbnail, loader, directory, 128).result())
             loader.assert_not_called()

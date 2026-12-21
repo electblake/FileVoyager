@@ -63,3 +63,21 @@ Profiling prompted cell-only thumbnail repainting and a one-column navigation mo
 ## Automated coverage
 
 Integration tests cover shared selection, sorting, Back/Forward history, newest-navigation-wins behavior, viewport-bounded background work, warm display-cache reuse, stale completion rejection, byte-budgeted LRU eviction, unchanged exception propagation, and no automatic failed-request retry. Adapter tests cover Windows path normalization, BGR channels, orientation, detached 32-bit storage, and native exception identity. The service workstream supplies native COM/GDI tests.
+
+
+## Grid and Masonry validation for 0.7.0
+
+Measured on Windows on 2026-12-21 with a 1350 × 820 offscreen Qt window, Medium thumbnails and the production Windows Shell service. The folder contained 10,000 PNG entries across five aspect ratios (hard links to generated solid-color fixtures), a text file and a subfolder. This workload exercises geometry and scheduling. Real photos and network drives can have different decoding and I/O costs.
+
+Each pass scrolled 36 steps of 92 px with 30 ms event-loop waits. Redraw timings cover setting the scroll position and synchronously repainting the viewport. The heartbeat column records the longest gap between 10 ms timer callbacks. Cold passes started with an empty FileVoyager thumbnail cache. The Windows cache remained intact. Before each warm pass, the full scroll route was visited and allowed to settle.
+
+| View and cache | Mean redraw | Max redraw | Longest heartbeat gap | Completed thumbnails / elapsed |
+| --- | ---: | ---: | ---: | ---: |
+| Grid cold | 10.3 ms | 15.3 ms | 77.2 ms | 93 / 2.67 s |
+| Grid warm | 7.7 ms | 10.5 ms | 38.7 ms | 0 / 1.67 s |
+| Masonry cold | 7.0 ms | 9.3 ms | 53.3 ms | 76 / 2.42 s |
+| Masonry warm | 7.9 ms | 13.6 ms | 43.0 ms | 0 / 1.64 s |
+
+Initial navigation through window construction, listing and scroll restoration took 2.17 s. The first Grid viewport settled at 3.11 s. Switching to Masonry through reading image dimensions and settling thumbnails took 1.73 s. Peak working set was 255 MiB. Up to two requests ran and 56 waited. Both layouts reached the bottom, all columns maintained 6 px gaps, and rapid navigation during dimension loading and thumbnail size changes left only current-folder keys. A separate partially cached Masonry pass recorded a 109 ms redraw and a 120 ms heartbeat gap. The averages do not guarantee frame deadlines.
+
+A separate hidden native Windows render at 175% scaling confirmed centered full thumbnails, filenames, selection highlighting and the three view controls.
