@@ -17,6 +17,8 @@ To add **Open in FileVoyager** to the right-click menu for folders, folder backg
 - **Switch views.** Choose **Grid** for small, medium, or large thumbnails. Choose **Details** to sort by a column. FileVoyager remembers your view and thumbnail size for each folder.
 - **Sort the grid.** Choose **Name**, **Size**, **Type**, or **Date modified** and switch between **Ascending** and **Descending**. Selected files stay selected.
 - **Filter images.** Choose **Portrait** for taller images or **Landscape** for wider and square images. **Any Orientation** shows all files and folders. Opening a folder or switching to Details clears the filter.
+- **Open in File Explorer.** Right-click a grid item to open its folder or reveal the file in Windows File Explorer. This targets the item you clicked even when several items are selected.
+- **Copy as Path.** Right-click a grid selection to copy its full paths as text, one quoted path per line in grid order. Use **Copy** to paste the files themselves.
 - **Preview media.** Select an image or video to see its thumbnail and properties in **Preview Detail**. Use **Play** to watch a video or drag the slider to skip ahead. **Ctrl+Shift+P** shows or hides the panel.
 - **Find similar shots.** Select a photo or video and choose **Sort by selected media** in **Media similarity** to bring visually similar files to the top.
 

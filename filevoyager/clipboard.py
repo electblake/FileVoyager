@@ -102,6 +102,11 @@ class FileClipboard(QObject):
             return Path(self.window.folders.navigation_path(view.currentIndex()))
         return Path(self.window.current_path)
 
+    def copy_paths(self):
+        rows = selected_rows(self.window.selection, in_view_order=True)
+        paths = (Path(self.window.files.filePath(self.window.model.mapToSource(index))) for index in rows)
+        self.clipboard.setText("\n".join(f'"{path}"' for path in paths))
+
     def put(self, paths, cut):
         mime = QMimeData()
         mime.setUrls([QUrl.fromLocalFile(str(path)) for path in paths])

@@ -225,9 +225,14 @@ class ExplorerWindow(QMainWindow):
         for view in (self.details, self.grid):
             menu = QMenu(view)
             menu.addActions(self.file_clipboard.actions[view][:2])
+            if view is self.grid:
+                self.copy_path_action = menu.addAction("Copy as Path", self.file_clipboard.copy_paths)
             self.file_clipboard.context_actions[view] = menu.addAction("&Paste", lambda: self.file_clipboard.paste(
                 self.file_clipboard.context_destination()))
             menu.addAction(self.rename_actions[view])
+            if view is self.grid:
+                self.grid_explorer_action = menu.addAction(
+                    "Open in File Explorer", lambda: subprocess.Popen(self.grid_explorer_command))
             menu.addSeparator()
             menu.addActions([self.flatten_action, self.pack_action, self.join_action])
             self.item_menus[view] = menu
@@ -546,6 +551,11 @@ class ExplorerWindow(QMainWindow):
                                            | QItemSelectionModel.SelectionFlag.Rows)
         view.setFocus()
         self.file_clipboard.update()
+        if view is self.grid:
+            source = self.model.mapToSource(index)
+            path = Path(self.files.filePath(source))
+            option = "" if self.files.isDir(source) else "/select,"
+            self.grid_explorer_command = f'explorer.exe {option}"{path}"'
         self.item_menus[view].popup(view.viewport().mapToGlobal(point))
 
     def show_tree_item_menu(self, point):

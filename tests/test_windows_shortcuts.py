@@ -141,7 +141,8 @@ class WindowsShortcutTests(QtCase):
                 window.file_clipboard.actions[view][2].trigger()
             else:
                 window.show_item_menu(view, point)
-                paste = window.item_menus[view].actions()[2]
+                paste = window.file_clipboard.context_actions[view]
+                self.assertIn(paste, window.item_menus[view].actions())
                 self.assertTrue(paste.isEnabled())
                 window.item_menus[view].hide()
                 paste.trigger()

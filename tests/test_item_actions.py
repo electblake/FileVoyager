@@ -689,11 +689,16 @@ class ItemActionUiTests(QtCase):
                                point, view.viewport().mapToGlobal(point)))
             menu = window.item_menus[view]
             self.assertTrue(menu.isVisible())
-            self.assertEqual(menu.actions()[:2], list(window.file_clipboard.actions[view][:2]))
-            self.assertEqual(menu.actions()[3], window.rename_actions[view])
-            self.assertTrue(menu.actions()[4].isSeparator())
-            self.assertEqual(menu.actions()[5:], [window.flatten_action, window.pack_action,
-                                                window.join_action])
+            expected = list(window.file_clipboard.actions[view][:2])
+            if view is window.grid:
+                expected.append(window.copy_path_action)
+            expected.extend([window.file_clipboard.context_actions[view], window.rename_actions[view]])
+            if view is window.grid:
+                expected.append(window.grid_explorer_action)
+            self.assertEqual(menu.actions()[:len(expected)], expected)
+            self.assertTrue(menu.actions()[len(expected)].isSeparator())
+            self.assertEqual(menu.actions()[len(expected) + 1:], [window.flatten_action, window.pack_action,
+                                                                 window.join_action])
             self.assertEqual(len(window.selection.selectedRows()), 2)
             self.assertFalse(window.flatten_action.isEnabled())
             self.assertFalse(window.rename_actions[view].isEnabled())

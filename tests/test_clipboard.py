@@ -42,6 +42,56 @@ class ClipboardTests(QtCase):
         self.clip.paste(destination)
         self.wait_for(lambda: self.window.action_future is None)
 
+    def grid_menu_action(self, path, label):
+        grid = self.window.grid
+        index = self.window.model.mapFromSource(self.window.files.index(str(path)))
+        grid.scrollTo(index)
+        point = grid.visualRect(index).center()
+        self.assertEqual(grid.indexAt(point), index)
+        QTest.mouseClick(grid.viewport(), Qt.MouseButton.RightButton, pos=point)
+        grid.customContextMenuRequested.emit(point)
+        menu = self.window.item_menus[grid]
+        action = next(action for action in menu.actions() if action.text() == label)
+        QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=menu.actionGeometry(action).center())
+
+    def test_grid_explorer_targets_clicked_item_outside_selection(self):
+        w = self.window
+        other = self.folder / "photo, 01.txt"
+        other.touch()
+        w.switch_view(w.grid)
+        self.wait_for(lambda: not w.pending_restore and w.model.rowCount(w.grid.rootIndex()) == 3)
+        for target, second, option in [(other, self.destination, "/select,"), (self.destination, other, "")]:
+            self.select(w.grid, self.source)
+            index = w.model.mapFromSource(w.files.index(str(second)))
+            w.selection.select(index, QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows)
+            with patch("filevoyager.window.subprocess.Popen") as launch:
+                self.grid_menu_action(target, "Open in File Explorer")
+                launch.assert_called_once_with(f'explorer.exe {option}"{target}"')
+            self.assertEqual(set(w.selected_item_paths()), {self.source, second})
+            self.assertEqual(w.current_path, str(self.folder))
+
+    def test_grid_copy_as_path_uses_display_order_and_plain_text(self):
+        w = self.window
+        other = self.folder / "résumé 02.txt"
+        other.touch()
+        w.switch_view(w.grid)
+        self.wait_for(lambda: not w.pending_restore and w.model.rowCount(w.grid.rootIndex()) == 3)
+        for target in (other, self.destination):
+            self.grid_menu_action(target, "Copy as Path")
+            self.assertEqual(self.clip.clipboard.text(), f'"{target}"')
+        w.sort_direction.setCurrentText("Descending")
+        self.wait_for(lambda: w.files.future is None and w.files.applying is None)
+        self.select(w.grid, self.destination)
+        index = w.model.index(0, 0, w.grid.rootIndex())
+        first = self.folder / index.data()
+        w.selection.select(index, QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows)
+        self.grid_menu_action(first, "Copy as Path")
+        self.assertEqual(self.clip.clipboard.text(), f'"{first}"\n"{self.destination}"')
+        self.assertFalse(self.clip.clipboard.mimeData().hasUrls())
+        self.assertFalse(self.clip.clipboard.mimeData().hasFormat(DROP_EFFECT))
+        self.clip.actions[w.grid][1].trigger()
+        self.assertEqual(set(self.clip.snapshot()[0]), {first, self.destination})
+
     def test_copy_shortcuts_in_both_views_and_same_folder_duplicates(self):
         for view in (self.window.details, self.window.grid):
             self.window.switch_view(view)
