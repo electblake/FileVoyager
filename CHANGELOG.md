@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-21
+
 ### Fixed
 
 - Fixed Masonry using uniform Grid rows for videos. Tiles now follow video thumbnail proportions, including in video-only folders.

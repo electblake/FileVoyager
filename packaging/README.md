@@ -13,7 +13,7 @@ uv run --locked python -m unittest discover -s tests -v
 uv run python packaging\build.py 'C:\Users\shoji\AppData\Local\Programs\Inno Setup 6\ISCC.exe'
 ```
 
-Supply the actual installed compiler path. `pyproject.toml` supplies the wheel and installer version. `uv.lock` supplies all runtime versions and hashes. `uv export --locked` generates the installer requirements. The bootstrap zipapp contains only the installation script, platformdirs, and its license. Build products are ignored by Git. The output is `dist/installer/FileVoyager-Windows-x64-Setup-0.8.0.exe`.
+Supply the actual installed compiler path. `pyproject.toml` supplies the wheel and installer version. `uv.lock` supplies all runtime versions and hashes. `uv export --locked` generates the installer requirements. The bootstrap zipapp contains only the installation script, platformdirs, and its license. Build products are ignored by Git. The output is `dist/installer/FileVoyager-Windows-x64-Setup-0.8.1.exe`.
 
 ## Installation and updates
 
@@ -119,3 +119,5 @@ Release 0.7.2 adds the optional Voyager theme and makes modern_dark the default.
 Release 0.7.3 pairs the view and thumbnail size menus and fixes Masonry layout for rotated photos. All 164 tests passed. Native Windows checks confirmed variable tile heights for rotated JPEGs and uniform Grid rows. A separate 10,002-entry run covered scrolling with cold and warm thumbnail caches and rapid navigation. The wheel matched all 37 source modules and the application icon. The bootstrap script matched its source. Inno Setup compiled the Windows x64 installer. Its product version and SHA-256 checksum were verified. The installer is unsigned. Setup was not run.
 
 Release 0.8.0 adds Length sorting. All 167 tests passed. Tests verified both directions across all three views with still images, a 10-second video and a two-minute video. A separate run with 10,000 images and 60 videos verified the order and reuse of cached durations. The wheel matched all 37 source modules and the application icon. The bootstrap script matched its source. Inno Setup 6.7.3 compiled the Windows x64 installer. Its product version and SHA-256 checksum were verified. The installer is unsigned. Setup was not run.
+
+Release 0.8.1 fixes Masonry for video thumbnails and fills large viewports. All 169 tests passed, including a viewport with 150 videos. The packaged wheel was exercised with Windows Shell thumbnails in Qt’s offscreen environment. Tests covered 120 videos and a separate 56-item mixed folder, all three thumbnail sizes, shortest-column placement, hit testing, scrolling and rapid navigation. All 37 modules, the icon and the bootstrap script matched their sources. Inno Setup 6.7.3 compiled the Windows x64 installer. Its product version and SHA-256 were verified. The installer is unsigned. Setup was not run.
