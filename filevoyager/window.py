@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from filevoyager.file_model import LENGTH_SORT
 from filevoyager.grid import ThumbnailGrid
 from filevoyager.size_filter import SizeFilter
 from filevoyager.models import FileModel, MEDIA_EXTENSIONS, ThumbnailModel
@@ -429,7 +430,9 @@ class ExplorerWindow(QMainWindow):
         sort.addWidget(QLabel("Sort by "))
         self.sort_property = QComboBox()
         self.sort_property.setPlaceholderText("Similarity")
-        self.sort_property.addItems(["Name", "Size", "Type", "Date modified"])
+        for column, label in enumerate(["Name", "Size", "Type", "Date modified"]):
+            self.sort_property.addItem(label, column)
+        self.sort_property.addItem("Length", LENGTH_SORT)
         self.sort_property.setCurrentIndex(0)
         sort.addWidget(self.sort_property)
         self.sort_direction = QComboBox()
@@ -456,12 +459,12 @@ class ExplorerWindow(QMainWindow):
 
     def sort_grid(self):
         self.sort_direction.setEnabled(True)
-        self.details.sortByColumn(self.sort_property.currentIndex(), self.sort_direction.currentData())
+        self.details.sortByColumn(self.sort_property.currentData(), self.sort_direction.currentData())
 
     def sync_sort_controls(self, column, order):
         self.sort_direction.setEnabled(True)
         with QSignalBlocker(self.sort_property), QSignalBlocker(self.sort_direction):
-            self.sort_property.setCurrentIndex(column)
+            self.sort_property.setCurrentIndex(self.sort_property.findData(column))
             self.sort_direction.setCurrentIndex(self.sort_direction.findData(order))
 
     def filter_grid(self, index):

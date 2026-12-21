@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added Length sorting in Details, Grid and Masonry. Videos sort by playback time, and still images each count as one frame.
+
 ## [0.7.3] - 2026-12-21
 
 ### Changed

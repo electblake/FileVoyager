@@ -5,18 +5,10 @@ from PIL import Image
 from PySide6.QtCore import QSortFilterProxyModel, QTimer, Qt, Signal
 from PySide6.QtGui import QIcon
 
-from filevoyager.file_model import FileModel
+from filevoyager.file_model import FileModel, IMAGE_SUFFIXES, VIDEO_SUFFIXES
 
 
-IMAGE_SUFFIXES = frozenset({
-    ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff",
-    ".gif", ".avif", ".heic", ".heif", ".jxl",
-})
-
-MEDIA_SUFFIXES = IMAGE_SUFFIXES | frozenset({
-    ".mp4", ".m4v", ".mkv", ".webm", ".mov", ".avi", ".wmv",
-    ".mpg", ".mpeg", ".ts", ".mts", ".m2ts",
-})
+MEDIA_SUFFIXES = IMAGE_SUFFIXES | VIDEO_SUFFIXES
 
 
 def read_dimensions(records, cached, cancelled, publish):

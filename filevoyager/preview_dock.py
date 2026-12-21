@@ -17,13 +17,7 @@ from PySide6.QtWidgets import (
     QStackedWidget, QStyle, QToolButton, QVBoxLayout, QWidget,
 )
 
-from filevoyager.models import MEDIA_SUFFIXES
-
-
-VIDEO_SUFFIXES = frozenset({
-    ".mp4", ".m4v", ".mkv", ".webm", ".mov", ".avi", ".wmv",
-    ".mpg", ".mpeg", ".ts", ".mts", ".m2ts",
-})
+from filevoyager.models import MEDIA_SUFFIXES, VIDEO_SUFFIXES
 
 
 def load_properties(path):

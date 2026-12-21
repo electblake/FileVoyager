@@ -1,4 +1,5 @@
 import os
+import subprocess
 import threading
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -10,6 +11,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QToolBar
 
 from support import QtCase
+from filevoyager.media_runtime import FFMPEG_BIN
 from filevoyager.size_filter import LIMITS
 from test_browser import image_result
 from filevoyager.preferences import FolderPreferences
@@ -62,6 +64,91 @@ class GridControlTests(QtCase):
         w.details.sortByColumn(1, Qt.SortOrder.AscendingOrder)
         self.assertEqual(w.sort_property.currentText(), "Size")
         self.assertEqual(w.sort_direction.currentText(), "Ascending")
+
+    def test_length_sort_across_views(self):
+        # The shorter video has more frames and a larger file size.
+        for name, seconds, rate, size in [("a.mp4", 120, 1, "64x48"), ("z.MP4", 10, 30, "192x128")]:
+            subprocess.run([FFMPEG_BIN / "ffmpeg.exe", "-v", "error", "-f", "lavfi", "-i",
+                            f"testsrc2=size={size}:rate={rate}:duration={seconds}", "-c:v", "mpeg4",
+                            self.folder / name], check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        self.assertGreater((self.folder / "z.MP4").stat().st_size, (self.folder / "a.mp4").stat().st_size)
+        for name in ("b.png", "c.jpg"):
+            Image.new("RGB", (60, 90)).save(self.folder / name)
+        self.show_grid()
+        w = self.window
+        self.select(1)
+        chosen = w.selected_item_paths()
+        expected = ["b.png", "c.jpg", "z.MP4", "a.mp4"]
+        w.sort_property.setCurrentText("Length")
+        for direction, names in [("Ascending", expected), ("Descending", expected[::-1])]:
+            w.sort_direction.setCurrentText(direction)
+            self.wait_for(lambda: w.files.future is None and w.files.applying is None)
+            for view in ("Details", "Masonry", "Grid"):
+                w.view_mode.setCurrentText(view)
+                self.wait_for(lambda: not w.pending_restore)
+                self.assertEqual(self.names(), names)
+                self.assertEqual(w.sort_property.currentText(), "Length")
+                self.assertEqual(w.sort_direction.currentText(), direction)
+                self.assertEqual(w.selected_item_paths(), chosen)
+        w.details.sortByColumn(0, Qt.SortOrder.AscendingOrder)
+        self.wait_for(lambda: self.names() == sorted(expected))
+        self.assertEqual(w.sort_property.currentText(), "Name")
+
+    def test_length_refresh_and_reopen(self):
+        Image.new("RGB", (60, 90)).save(self.folder / "still.png")
+        (self.folder / "a.mov").touch()
+        self.show_grid()
+        w = self.window
+        with patch("filevoyager.file_model.video_duration", side_effect=lambda record: record.size + 1):
+            w.sort_property.setCurrentText("Length")
+            w.sort_direction.setCurrentText("Descending")
+            self.wait_for(lambda: w.files.future is None and w.files.applying is None)
+            with QSignalBlocker(w.files.watcher):
+                (self.folder / "b.mov").write_bytes(b"longer")
+                w.files.request(w.files.current, True)
+                self.wait_for(lambda: w.files.future is None and w.files.applying is None)
+            self.assertEqual(self.names(), ["b.mov", "a.mov", "still.png"])
+            filename = w.preferences.settings.fileName()
+            w.close()
+            prefs = FolderPreferences(QSettings(filename, QSettings.Format.IniFormat))
+            self.window = ExplorerWindow(None, image_result, preferences=prefs)
+            self.addCleanup(self.window.close)
+            self.window.show()
+            self.wait_for(lambda: self.window.current_path and not self.window.pending_restore
+                          and self.window.files.future is None and self.window.files.applying is None)
+            self.assertEqual(self.window.sort_property.currentText(), "Length")
+            self.assertEqual(self.window.sort_direction.currentText(), "Descending")
+            self.assertEqual(self.names(), ["b.mov", "a.mov", "still.png"])
+
+    def test_length_sort_cancels_on_navigation(self):
+        for i in range(5):
+            (self.folder / f"{i}.mp4").touch()
+        other = self.folder / "other"
+        other.mkdir()
+        (other / "note.txt").touch()
+        self.show_grid()
+        w = self.window
+        started, release = threading.Event(), threading.Event()
+        calls = []
+
+        def duration(record):
+            calls.append(threading.get_ident())
+            started.set()
+            release.wait(10)
+            return 10
+
+        self.addCleanup(release.set)
+        with patch("filevoyager.file_model.video_duration", duration):
+            w.sort_property.setCurrentText("Length")
+            self.wait_for(started.is_set)
+            self.assertNotEqual(calls[0], threading.get_ident())
+            w.navigate(str(other))
+            self.wait_for(lambda: w.current_path == str(other))
+            release.set()
+            self.wait_for(lambda: not w.pending_restore and w.files.future is None and w.files.applying is None)
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(self.names(), ["note.txt"])
+            self.assertEqual(w.sort_property.currentText(), "Length")
 
     def test_return_from_similarity_to_name_sort(self):
         for name in ("a.txt", "b.txt"):
