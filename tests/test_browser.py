@@ -232,6 +232,7 @@ class BrowserTests(QtCase):
         window = self.open_window()
         window.show_theme()
         dialog = window.theme_dialog
+        self.addCleanup(dialog.reject)
         dialog.theme.setCurrentText("Voyager")
         dialog.apply_theme()
         self.app.processEvents()
