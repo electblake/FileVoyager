@@ -5,6 +5,7 @@ from PIL import Image
 from PySide6.QtCore import QSortFilterProxyModel, QTimer, Qt, Signal
 from PySide6.QtGui import QIcon
 
+from filevoyager.activity import Job, current_job
 from filevoyager.file_model import FileModel, IMAGE_SUFFIXES, VIDEO_SUFFIXES
 
 
@@ -13,10 +14,9 @@ MEDIA_SUFFIXES = IMAGE_SUFFIXES | VIDEO_SUFFIXES
 
 def read_dimensions(records, cached, cancelled, publish):
     suffixes = tuple(IMAGE_SUFFIXES)
+    job = current_job.get()
     ratios = {}
-    batch = {}
-    # Start reflow while the worker continues reading the rest of the folder.
-    batch_size = 16
+    missing = []
     for record in records:
         if cancelled.is_set():
             return
@@ -25,17 +25,30 @@ def read_dimensions(records, cached, cancelled, publish):
         if record in cached:
             ratios[record] = cached[record]
         else:
-            with Image.open(record.path) as image:
-                width, height = image.size
-                # PNG getexif() decodes pixels. Read only metadata available in the header.
-                if image.format != "PNG" or "exif" in image.info:
-                    if image.getexif().get(274) in (5, 6, 7, 8):
-                        width, height = height, width
-                ratios[record] = batch[record] = width / height
-            if len(batch) == batch_size:
-                publish(cancelled, batch)
-                batch = {}
-                batch_size *= 2
+            missing.append(record)
+    total = len(ratios) + len(missing)
+    job.report("Reading image dimensions", len(ratios), total)
+    batch = {}
+    # Start reflow while the worker continues reading the rest of the folder.
+    batch_size = 16
+    for record in missing:
+        if cancelled.is_set():
+            return
+        with Image.open(record.path) as image:
+            width, height = image.size
+            # PNG getexif() decodes pixels. Read only metadata available in the header.
+            if image.format != "PNG" or "exif" in image.info:
+                if image.getexif().get(274) in (5, 6, 7, 8):
+                    width, height = height, width
+            ratios[record] = batch[record] = width / height
+        if cancelled.is_set():
+            return
+        if len(batch) == batch_size:
+            job.report("Reading image dimensions", len(ratios), total)
+            publish(cancelled, batch)
+            batch = {}
+            batch_size *= 2
+    job.report("Reading image dimensions", len(ratios), total)
     return ratios
 
 
@@ -63,6 +76,7 @@ class ThumbnailModel(QSortFilterProxyModel):
         self.dimensions_ready = False
         self.masonry = False
         self.batchReady.connect(self.publish_dimensions)
+        self.dimension_job = Job("Image dimensions", 25)
         self.orientation_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="orientation")
         self.orientation_future = None
         self.orientation_timer = QTimer(self)
@@ -76,12 +90,16 @@ class ThumbnailModel(QSortFilterProxyModel):
         if enabled and not self.dimensions_ready:
             self.refresh_orientations()
         elif not enabled and not self.requested_orientation and self.orientation_future is not None:
-            self.cancel_orientation.set()
+            self.cancel_dimensions()
+
+    def cancel_dimensions(self):
+        self.cancel_orientation.set()
+        self.dimension_job.finish("Superseded")
 
     def clear_dimensions(self):
         self.dimensions_ready = False
         if self.orientation_future is not None:
-            self.cancel_orientation.set()
+            self.cancel_dimensions()
         self.ratios = {}
         self.video_ratios.clear()
 
@@ -112,7 +130,7 @@ class ThumbnailModel(QSortFilterProxyModel):
         self.requested_orientation = orientation
         if not orientation:
             if not self.masonry and self.orientation_future is not None:
-                self.cancel_orientation.set()
+                self.cancel_dimensions()
             self.apply_orientation()
         elif self.orientation or self.dimensions_ready:
             self.apply_orientation()
@@ -139,12 +157,13 @@ class ThumbnailModel(QSortFilterProxyModel):
             return
         if self.orientation_future is not None:
             if root.records is not self.orientation_records:
-                self.cancel_orientation.set()
+                self.cancel_dimensions()
             return
         self.orientation_records = root.records
         self.cancel_orientation = Event()
-        self.orientation_future = self.orientation_worker.submit(
-            read_dimensions, root.records, self.ratios.copy(), self.cancel_orientation, self.batchReady.emit)
+        self.dimension_job.begin("Checking image dimensions", root.path)
+        self.orientation_future = self.dimension_job.submit(
+            self.orientation_worker, read_dimensions, root.records, self.ratios.copy(), self.cancel_orientation, self.batchReady.emit)
         self.orientation_timer.start()
 
     def finish_orientations(self):
@@ -158,6 +177,7 @@ class ThumbnailModel(QSortFilterProxyModel):
         if self.cancel_orientation.is_set():
             self.refresh_orientations()
         else:
+            self.dimension_job.finish()
             self.dimensions_ready = True
             self.ratios = result
             if self.requested_orientation:
@@ -180,7 +200,7 @@ class ThumbnailModel(QSortFilterProxyModel):
     def close(self):
         self.orientation_timer.stop()
         if self.orientation_future is not None:
-            self.cancel_orientation.set()
+            self.cancel_dimensions()
             self.orientation_future.result()
         self.orientation_worker.shutdown()
 

@@ -18,9 +18,13 @@ FileVoyager starts with **modern_dark** when you have no saved theme. To use the
 
 ## Track work in progress
 
-Choose **View → Activity** to open the bottom panel. FileVoyager remembers whether it was open. Folder navigation, file lists, video durations and the folder tree have separate progress rows. The status bar stays visible when Activity is closed and returns to item and selection counts after operations finish.
+Choose **View → Activity** to open the bottom panel. FileVoyager remembers whether it was open. Folder navigation, file lists, the folder tree and media tasks have separate progress rows. The status bar stays visible when Activity is closed and returns to item and selection counts after operations finish.
 
 On the folder tree row, **Pause** lets the current branch finish and holds the remaining branches. **Resume** continues scanning. **Clear** removes waiting branches and lets the current scan finish. **Stop** cancels the scan and removes waiting branches. Stop is unavailable while applying changes. File list and navigation rows report progress only.
+
+**Thumbnails** counts completed, active and waiting requests for the visible area and nearby items. Cached thumbnails need no work. **Pause** holds waiting requests until you choose **Resume**. **Clear** removes waiting requests and lets active ones finish. **Stop** also discards results from active requests, which can continue running in Windows.
+
+Masonry and orientation filters share one image dimensions scan. Its count includes cached dimensions. Sorting by **Length** counts only videos that need probing, then shows the final sort. **Preview** shows the latest selected item while loading its preview and reading properties. Playback time stays in Preview.
 
 **Follow** scrolls to new messages. Turn it off to read earlier entries. **Copy logs** copies the retained session log, up to 2,000 lines. **Clear logs** clears the panel without changing running work or the log file.
 

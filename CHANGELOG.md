@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Track thumbnail requests for the visible area and nearby items in Activity. Pause, resume, clear or stop the queue.
+- Follow the shared image dimensions scan for Masonry and orientation filters, and see when Preview loads the selected item and reads its properties.
+
+### Fixed
+
+- Length sorting now counts only videos that need a duration probe and shows the final sorting stage separately.
+
 ## [0.9.0] - 2026-12-21
 
 ### Added

@@ -179,6 +179,9 @@ class DirectoryTreeModel(QStandardItemModel):
         logger.info("Folder tree · %s", "Paused" if self.job.paused else "Resumed")
         self.dispatch()
 
+    def queue_summary(self):
+        return f"{self.job.completed_branches} done · {self.job.pending} waiting"
+
     def can_stop(self):
         return not self.applying and self.active_key != ""
 

@@ -73,7 +73,7 @@ class Job(QObject):
             if total is not None:
                 stage += f" of {total:,}"
         if self.controls is not None:
-            stage += f" · {self.completed_branches} done · {self.pending} waiting"
+            stage += " · " + self.controls.queue_summary()
         return stage, done, total
 
 

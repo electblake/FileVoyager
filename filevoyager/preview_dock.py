@@ -8,7 +8,7 @@ from filevoyager import media_runtime
 
 from comtypes import CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED
 from comtypes.client import CreateObject
-from PySide6.QtCore import QSignalBlocker, QTimer, Qt, QUrl
+from PySide6.QtCore import QSignalBlocker, QTimer, Qt, QUrl, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QStackedWidget, QStyle, QToolButton, QVBoxLayout, QWidget,
 )
 
+from filevoyager.activity import Job
 from filevoyager.models import MEDIA_SUFFIXES, VIDEO_SUFFIXES
 
 
@@ -69,10 +70,15 @@ def load_properties(path):
 
 
 class PreviewDock(QDockWidget):
+    readingProperties = Signal(int)
+
     def __init__(self, load_thumbnail, parent=None):
         super().__init__("Preview Detail", parent)
         self.setObjectName("previewDetailDock")
         self.load_thumbnail = load_thumbnail
+        self.job = Job("Preview", 30)
+        self.readingProperties.connect(self.reading_properties)
+        self.suspended = False
         self.path = ""
         self.generation = 0
         self.pending = None
@@ -140,6 +146,7 @@ class PreviewDock(QDockWidget):
     def set_item(self, path, media=False):
         if path == self.path:
             return
+        self.job.finish("Superseded")
         self.path = path
         self.generation += 1
         self.pending = None
@@ -157,26 +164,38 @@ class PreviewDock(QDockWidget):
         if path:
             ratio = self.devicePixelRatioF()
             self.pending = (self.generation, path, media, ratio)
-            self.debounce.start()
+            if not self.suspended:
+                self.debounce.start()
+
+    def reading_properties(self, generation):
+        if generation == self.generation and self.job.active:
+            self.job.report("Reading properties")
 
     def load(self, request):
-        _, path, media, ratio = request
+        generation, path, media, ratio = request
         image = None
         if media:
             pixels = round(192 * ratio)
             image = self.load_thumbnail(path, pixels, pixels)
             image = image.scaled(pixels, pixels, Qt.AspectRatioMode.KeepAspectRatio,
                                  Qt.TransformationMode.SmoothTransformation)
+        if generation != self.generation:
+            return None, []
+        self.readingProperties.emit(generation)
         return image, load_properties(path)
 
     def dispatch(self):
-        if self.pending is not None:
-            _, path, media, _ = self.pending
-            if media and Path(path).suffix.lower() in VIDEO_SUFFIXES:
-                source = QUrl.fromLocalFile(path)
-                if self.player.source() != source:
-                    self.player.setSource(source)
-        if self.future is None and self.pending is not None:
+        if self.suspended or self.pending is None:
+            return
+        _, path, media, _ = self.pending
+        if not self.job.active:
+            self.job.begin("Waiting for preview", Path(path).name)
+        if media and Path(path).suffix.lower() in VIDEO_SUFFIXES:
+            source = QUrl.fromLocalFile(path)
+            if self.player.source() != source:
+                self.player.setSource(source)
+        if self.future is None:
+            self.job.report("Loading preview" if media else "Reading properties")
             self.request = self.pending
             self.pending = None
             self.future = self.executor.submit(self.load, self.request)
@@ -218,8 +237,18 @@ class PreviewDock(QDockWidget):
         self.player.setPosition(position)
 
     def pause_when_hidden(self, visible):
-        if not visible and self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+        self.suspended = not visible
+        if visible:
+            if self.pending is not None:
+                self.debounce.start()
+            return
+        if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
             self.player.pause()
+        self.debounce.stop()
+        if self.future is not None and self.request[0] == self.generation:
+            self.generation += 1
+            self.pending = (self.generation, *self.request[1:])
+        self.job.finish("Superseded")
 
     def poll(self):
         if self.future is None or not self.future.done():
@@ -241,10 +270,12 @@ class PreviewDock(QDockWidget):
                 label.setWordWrap(True)
                 label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
                 self.form.addRow(name, label)
+            self.job.finish()
         if not self.debounce.isActive():
             self.dispatch()
 
     def shutdown(self):
+        self.job.finish("Stopped")
         self.player.stop()
         self.player.setSource(QUrl())
         self.debounce.stop()

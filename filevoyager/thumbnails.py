@@ -8,6 +8,7 @@ import os
 from PySide6.QtCore import QObject, QTimer, Qt, Signal
 from PySide6.QtGui import QIcon, QPixmap
 
+from filevoyager.activity import Job, logger
 from filevoyager.models import MEDIA_EXTENSIONS, VIDEO_SUFFIXES
 
 
@@ -75,6 +76,10 @@ class ThumbnailController(QObject):
         self.active = {}
         self.pending = deque()
         self.requested = set()
+        self.job = Job("Thumbnails", 15, self)
+        self.batch = set()
+        self.finished_keys = set()
+        self.removed = set()
         self.generation = 0
         self.completed = 0
         self.stale_results = 0
@@ -102,18 +107,67 @@ class ThumbnailController(QObject):
         if self.enabled and not self.closed and not self.refresh_timer.isActive():
             self.refresh_timer.start()
 
-    def invalidate(self):
+    def active_keys(self):
+        return {key for generation, key in self.active.values() if generation == self.generation}
+
+    def queue_summary(self):
+        return f"{len(self.active_keys() & self.batch)} active · {len(self.pending)} waiting"
+
+    def pause(self):
+        self.job.paused = not self.job.paused
+        logger.info("Thumbnails · %s", "Paused" if self.job.paused else "Resumed")
+        if not self.job.paused:
+            self.dispatch()
+        self.report()
+
+    def can_stop(self):
+        return True
+
+    def clear(self):
+        self.removed.update(self.pending)
+        self.pending.clear()
+        self.more_visible = False
+        self.job.paused = False
+        self.job.ending = "Clearing"
+        self.report()
+
+    def stop(self):
+        self.removed.update(self.batch - self.finished_keys)
+        self.reset_batch("Stopped")
+
+    def reset_batch(self, outcome):
         self.generation += 1
         self.pending.clear()
         self.requested.clear()
+        self.more_visible = False
+        self.batch.clear()
+        self.finished_keys.clear()
+        self.job.finish(outcome)
+
+    def report(self):
+        active = len(self.active_keys() & self.batch)
+        done = len(self.finished_keys)
+        total = done + active + len(self.pending)
+        if active or self.pending:
+            if not self.job.active:
+                self.job.begin("Loading thumbnails")
+            self.job.report("Loading thumbnails", done, total)
+        elif self.job.active:
+            self.job.report("Loading thumbnails", done, total)
+            self.job.finish("Cleared" if self.job.ending else "Completed")
+            self.batch.clear()
+            self.finished_keys.clear()
+
+    def invalidate(self):
+        self.reset_batch("Superseded")
+        self.removed.clear()
         self.model.keys.clear()
         self.schedule()
 
     def set_enabled(self, enabled):
         self.enabled = enabled
-        self.generation += 1
-        self.pending.clear()
-        self.requested.clear()
+        self.reset_batch("Superseded")
+        self.removed.clear()
         if enabled:
             self.schedule()
         else:
@@ -125,8 +179,8 @@ class ThumbnailController(QObject):
         source = self.model.sourceModel()
         ratio = self.grid.devicePixelRatioF()
         root = self.grid.rootIndex()
-        active_keys = {key for generation, key in self.active.values()
-                       if generation == self.generation}
+        active_keys = self.active_keys()
+        candidates = set()
         requests = []
         dimensions_changed = False
         self.more_visible = False
@@ -143,9 +197,10 @@ class ThumbnailController(QObject):
             pixels = min(2048, round(edge * ratio))
             key = ThumbnailKey(path, modified, size, pixels, ratio)
             self.model.keys[path] = key
+            candidates.add(key)
             icon = self.model.cache.get(key)
             if icon is None:
-                if key not in active_keys and key not in self.requested:
+                if key not in active_keys and key not in self.requested and key not in self.removed:
                     # Bound queued work without cutting off a large visible viewport.
                     if len(requests) == 128:
                         self.more_visible = True
@@ -161,9 +216,19 @@ class ThumbnailController(QObject):
         if dimensions_changed:
             self.model.dimensionsChanged.emit()
         # Replace stale viewport work; the executor itself never has a backlog.
+        self.removed.intersection_update(candidates)
+        needed = (active_keys & candidates) | set(requests)
+        if self.job.active and self.batch.isdisjoint(needed):
+            self.job.finish("Superseded")
+            self.finished_keys.clear()
+        self.finished_keys.intersection_update(candidates)
+        self.finished_keys.difference_update(needed)
+        self.batch = needed | self.finished_keys
         self.pending = deque(requests)
         self.peak_pending = max(self.peak_pending, len(self.pending))
-        self.dispatch()
+        if not self.job.paused:
+            self.dispatch()
+        self.report()
         self.grid.viewport().update()
 
     def dispatch(self):
@@ -199,6 +264,8 @@ class ThumbnailController(QObject):
             self.requested.discard(key)
             self.model.cache.put(key, image)
             self.completed += 1
+            if key in self.batch:
+                self.finished_keys.add(key)
             source_index = source.index(key.path)
             index = self.model.mapFromSource(source_index)
             if index.isValid() and self.model.keys.get(key.path) == key:
@@ -214,7 +281,9 @@ class ThumbnailController(QObject):
         if changed:
             self.updated.emit()
         if self.enabled:
-            self.dispatch()
+            if not self.job.paused:
+                self.dispatch()
+            self.report()
         if not self.active:
             self.poll_timer.stop()
             if self.enabled and self.more_visible:
@@ -222,6 +291,7 @@ class ThumbnailController(QObject):
 
     def close(self):
         self.closed = True
+        self.job.finish("Stopped")
         self.enabled = False
         self.refresh_timer.stop()
         self.poll_timer.stop()

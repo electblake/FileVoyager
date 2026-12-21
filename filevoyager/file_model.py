@@ -3,7 +3,6 @@
 from collections import OrderedDict, deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
-from functools import lru_cache
 import os
 import stat
 import subprocess
@@ -48,7 +47,6 @@ class FileRecord:
     folder_target: str = ""
 
 
-@lru_cache(maxsize=8192)
 def video_duration(record):
     return float(subprocess.check_output(
         [FFMPEG_BIN / "ffprobe.exe", "-v", "error", "-show_entries", "format=duration",
@@ -57,17 +55,14 @@ def video_duration(record):
     ))
 
 
-def length_snapshot(previous, descending, cancelled):
+def length_snapshot(previous, descending, cancelled, durations):
     collator = QCollator()
     collator.setNumericMode(True)
     collator.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
     keys = {}
     job = current_job.get()
-    suffixes = tuple(VIDEO_SUFFIXES)
-    total = sum(not r.directory and r.name.lower().endswith(suffixes) for r in previous)
-    done = 0
-    if job:
-        job.report("Reading video durations", done, total)
+    # Resolve hits first so inserting a miss cannot evict a later hit in this sort.
+    probes = []
     for record in previous:
         if cancelled.is_set():
             return
@@ -78,14 +73,27 @@ def length_snapshot(previous, descending, cancelled):
         elif suffix in IMAGE_SUFFIXES:
             keys[record] = (2, 1, name)  # All stills share the single-frame rank.
         elif suffix in VIDEO_SUFFIXES:
-            keys[record] = (3, video_duration(record), name)
-            done += 1
-            if job:
-                job.report("Reading video durations", done, total)
+            if record in durations:
+                durations.move_to_end(record)
+                keys[record] = (3, durations[record], name)
+            else:
+                probes.append((record, name))
         else:
             keys[record] = (1, name)
-    if job:
-        job.report("Sorting by length")
+    if probes:
+        job.report("Reading video durations", 0, len(probes))
+    for done, (record, name) in enumerate(probes, 1):
+        if cancelled.is_set():
+            return
+        duration = video_duration(record)
+        durations[record] = duration
+        if len(durations) > 8192:
+            durations.popitem(last=False)
+        keys[record] = (3, duration, name)
+        if cancelled.is_set():
+            return
+        job.report("Reading video durations", done, len(probes))
+    job.report("Sorting by length")
     records = tuple(sorted(previous, key=keys.__getitem__, reverse=descending))
     return records, deque(), deque(), deque(), records != previous
 
@@ -195,6 +203,7 @@ class FileModel(QAbstractItemModel):
         self.column, self.order = 0, Qt.SortOrder.AscendingOrder
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="file-list")
         self.list_job = Job("File list", 40)
+        self.durations = OrderedDict()
         self.length_job = Job("Video durations", 40)
         self.job = self.list_job
         self.pending = OrderedDict()
@@ -341,6 +350,7 @@ class FileModel(QAbstractItemModel):
     def cancel_lengths(self):
         if self.length_cancel is not None:
             self.length_cancel.set()
+            self.length_job.finish("Superseded")
 
     def request(self, root, scan):
         if self.length_cancel is not None and self.active[0] is root:
@@ -362,8 +372,9 @@ class FileModel(QAbstractItemModel):
         if self.column == LENGTH_SORT and not scan and root is self.current:
             self.length_cancel = Event()
             self.job = self.length_job
-            self.job.begin("Reading video durations", root.path)
-            self.future = self.job.submit(self.executor, length_snapshot, root.records, descending, self.length_cancel)
+            self.job.begin("Checking cached durations", root.path)
+            self.future = self.job.submit(self.executor, length_snapshot, root.records, descending,
+                                          self.length_cancel, self.durations)
         else:
             self.job = self.list_job
             self.job.priority = 40 if root is self.current else 5
@@ -388,7 +399,8 @@ class FileModel(QAbstractItemModel):
             self.dispatch()
             return
         self.change_count = sum(map(len, result[1:4]))
-        self.job.report("Applying changes", 0, self.change_count)
+        if self.job is not self.length_job:
+            self.job.report("Applying changes", 0, self.change_count)
         self.applying = root, result
         self.batch_timer.start(0)
 
@@ -430,7 +442,8 @@ class FileModel(QAbstractItemModel):
             self.dataChanged.emit(self.createIndex(node.row, 0, node), self.createIndex(node.row, 3, node))
             work += 1
         remaining = len(removed) + len(added) + len(changed)
-        self.job.report("Applying changes", self.change_count - remaining, self.change_count)
+        if self.job is not self.length_job:
+            self.job.report("Applying changes", self.change_count - remaining, self.change_count)
         self.peak_batch = max(self.peak_batch, work)
         if removed or added or changed:
             self.batch_timer.start(0)

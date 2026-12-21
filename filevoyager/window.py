@@ -220,7 +220,8 @@ class ExplorerWindow(QMainWindow):
         self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, self.activity)
         self.activity.hide()
         for job in (self.navigation_job, self.files.list_job, self.files.length_job,
-                    self.folders.job, self.action_job):
+                    self.folders.job, self.action_job, self.thumbnails.job,
+                    self.model.dimension_job, self.preview_dock.job):
             self.activity.watch(job)
         self.update_dialog = None
         self.explorer_install_dialog = None
@@ -296,6 +297,7 @@ class ExplorerWindow(QMainWindow):
         self.model.orientationChanged.connect(self.update_status)
         self.files.directoryLoaded.connect(self.directory_loaded)
         self.restore_app_state()
+        self.preview_dock.suspended = self.preview_dock.isHidden()
         self.statusBar().show()
         history_position = None
         if folder is None:
@@ -970,12 +972,6 @@ class ExplorerWindow(QMainWindow):
         dock = self.similarity_dock
         if dock.future is not None:
             return dock.status.text()
-        if self.model.orientation_future is not None and not self.model.cancel_orientation.is_set():
-            return "Reading image dimensions…"
-        if self.preview_dock.future is not None:
-            return "Loading preview…"
-        if self.thumbnails.enabled and (self.thumbnails.pending or self.thumbnails.active):
-            return f"Loading thumbnails · {len(self.thumbnails.pending)} waiting"
         return ""
 
     def update_preview_selection(self, *args):
