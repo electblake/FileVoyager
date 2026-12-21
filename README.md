@@ -18,7 +18,7 @@ FileVoyager starts with **modern_dark** when you have no saved theme. To use the
 
 ## Browse and preview
 
-- **Switch views.** Choose **Details** for a table, **Grid** for aligned rows, or **Masonry** for columns that follow each image’s proportions. FileVoyager remembers the view and thumbnail size for each folder.
+- **Switch views.** Use the view and thumbnail size menus above the file list. Choose **Details** for a table, **Grid** for aligned rows, or **Masonry** for columns that follow each image’s proportions. FileVoyager remembers the view and thumbnail size for each folder.
 - **Sort items.** Choose **Name**, **Size**, **Type**, or **Date modified** and switch between **Ascending** and **Descending**. The Details headers and toolbar stay in sync.
 - **Filter images.** Choose **Portrait** for taller images or **Landscape** for wider and square images. **Any Orientation** clears this filter.
 - **Filter by file size.** Check one or more ranges or choose **25 GB and up**. Sizes use decimal units (1 MB = 1,000,000 bytes). Each range includes its lower limit and excludes its upper limit. Choose **All sizes** to reset.

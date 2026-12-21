@@ -8,7 +8,7 @@ import subprocess
 from PySide6.QtCore import QDir, QEvent, QItemSelection, QItemSelectionModel, QSignalBlocker, QTimer, Qt
 from PySide6.QtGui import QAction, QActionGroup
 from PySide6.QtWidgets import (
-    QAbstractItemView, QBoxLayout, QCheckBox, QComboBox, QHeaderView, QInputDialog, QLabel, QLineEdit,
+    QAbstractItemView, QHBoxLayout, QCheckBox, QComboBox, QHeaderView, QInputDialog, QLabel, QLineEdit,
     QMainWindow, QMenu, QSplitter, QStackedWidget, QStyle, QTableView, QToolBar, QTreeView,
     QVBoxLayout, QWidget,
 )
@@ -52,18 +52,36 @@ class GridActions(QWidget):
     def __init__(self, *bars):
         super().__init__()
         self.bars = bars
-        self.row = QBoxLayout(QBoxLayout.Direction.TopToBottom, self)
-        self.row.setContentsMargins(0, 0, 0, 0)
-        self.row.setSpacing(0)
-        for bar in self.bars:
-            self.row.addWidget(bar, alignment=Qt.AlignmentFlag.AlignHCenter)
-        self.row.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        self.rows = []
+        for bar in bars:
+            row = QHBoxLayout()
+            row.setSpacing(0)
+            row.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+            layout.addLayout(row)
+            row.addWidget(bar)
+            self.rows.append(row)
+        self.positions = list(range(len(bars)))
 
     def event(self, event):
         if event.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest):
-            width = sum(bar.sizeHint().width() for bar in self.bars)
-            self.row.setDirection(QBoxLayout.Direction.TopToBottom if width > self.width()
-                                  else QBoxLayout.Direction.LeftToRight)
+            positions = []
+            row = used = 0
+            for bar in self.bars:
+                width = bar.sizeHint().width()
+                if used and used + width > self.width():
+                    row += 1
+                    used = 0
+                positions.append(row)
+                used += width
+            if positions != self.positions:
+                for bar, previous in zip(self.bars, self.positions):
+                    self.rows[previous].removeWidget(bar)
+                for bar, target in zip(self.bars, positions):
+                    self.rows[target].addWidget(bar)
+                self.positions = positions
         return super().event(event)
 
 
@@ -372,7 +390,17 @@ class ExplorerWindow(QMainWindow):
         focus_address.triggered.connect(self.focus_address)
         self.addAction(focus_address)
 
-        toolbar.addSeparator()
+        self.update_navigation_actions()
+
+    def focus_address(self):
+        self.address.setFocus()
+        self.address.selectAll()
+
+    def build_grid_controls(self, layout):
+        display = QToolBar()
+        self.view_mode = QComboBox()
+        self.view_mode.setAccessibleName("View mode")
+        self.view_mode.setToolTip("View mode")
         group = QActionGroup(self)
         self.view_actions = {}
         for label, view in [("Details", self.details), ("Grid", self.grid), ("Masonry", "masonry")]:
@@ -383,21 +411,20 @@ class ExplorerWindow(QMainWindow):
             group.addAction(action)
             self.view_actions[view] = action
             self.shortcuts.add(label.lower() + "_view", label + " view", "", action)
-            toolbar.addAction(action)
+            self.addAction(action)
+            self.view_mode.addItem(label)
+        self.view_mode.currentIndexChanged.connect(lambda index: group.actions()[index].trigger())
+        display.addWidget(self.view_mode)
         self.icon_size = QComboBox()
+        self.icon_size.setAccessibleName("Thumbnail size")
+        self.icon_size.setToolTip("Thumbnail size")
         for label, pixels in [("Small", 80), ("Medium", 128), ("Large", 192)]:
             self.icon_size.addItem(label, pixels)
         self.icon_size.setCurrentIndex(1)
         self.icon_size.currentIndexChanged.connect(self.resize_thumbnails)
         self.icon_size.setEnabled(False)
-        toolbar.addWidget(self.icon_size)
-        self.update_navigation_actions()
+        display.addWidget(self.icon_size)
 
-    def focus_address(self):
-        self.address.setFocus()
-        self.address.selectAll()
-
-    def build_grid_controls(self, layout):
         sort = QToolBar()
         sort.addWidget(QLabel("Sort by "))
         self.sort_property = QComboBox()
@@ -425,7 +452,7 @@ class ExplorerWindow(QMainWindow):
         self.size_filter = SizeFilter()
         self.size_filter.changed.connect(self.model.set_size_ranges)
         size_bar.addWidget(self.size_filter)
-        layout.insertWidget(0, GridActions(sort, filter_bar, size_bar))
+        layout.insertWidget(0, GridActions(display, sort, filter_bar, size_bar))
 
     def sort_grid(self):
         self.sort_direction.setEnabled(True)
@@ -816,6 +843,8 @@ class ExplorerWindow(QMainWindow):
             self.grid.scheduleDelayedItemsLayout()
         self.model.set_masonry(masonry)
         self.view_actions["masonry" if masonry else view].setChecked(True)
+        with QSignalBlocker(self.view_mode):
+            self.view_mode.setCurrentText(name.title())
         self.views.setCurrentWidget(view)
         self.icon_size.setEnabled(view is self.grid)
 

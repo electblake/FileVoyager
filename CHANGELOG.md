@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Choose Details, Grid or Masonry from a single menu beside the thumbnail size control above the file list.
+
+### Fixed
+
+- Masonry now accounts for camera rotation when sizing tiles and starts arranging images sooner in large folders.
+
 ## [0.7.2] - 2026-12-21
 
 ### Added

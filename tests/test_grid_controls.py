@@ -7,6 +7,7 @@ from PIL import Image
 from PySide6.QtCore import QItemSelectionModel, QSettings, QSignalBlocker, Qt
 
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QToolBar
 
 from support import QtCase
 from filevoyager.size_filter import LIMITS
@@ -167,6 +168,70 @@ class GridControlTests(QtCase):
         self.assertEqual(w.orientation.currentIndex(), 0)
         self.assertEqual(self.names(), ["text.txt"])
 
+    def test_masonry_reflows_before_scan_finishes(self):
+        for i in range(40):
+            Image.new("RGB", (30, 60) if i % 2 else (60, 30)).save(self.folder / f"{i:02}.png")
+        self.show_grid()
+        w = self.window
+        release = threading.Event()
+        original = Image.open
+        opened = 0
+
+        def read_header(path):
+            nonlocal opened
+            opened += 1
+            if opened == 33:
+                release.wait(10)
+            return original(path)
+
+        self.addCleanup(release.set)
+        with patch("filevoyager.models.Image.open", read_header):
+            w.view_mode.setCurrentText("Masonry")
+            self.wait_for(lambda: w.grid.tiles and len({w.grid.tile(i).height() for i in range(40)}) > 1)
+            self.assertFalse(w.model.dimensions_ready)
+            release.set()
+            self.wait_for(lambda: w.model.dimensions_ready)
+
+    def test_display_controls_and_rotated_photos(self):
+        for i, rotation in enumerate([1, 6, 8, 5, 7]):
+            exif = Image.Exif()
+            exif[274] = rotation
+            Image.new("RGB", (90, 60)).save(self.folder / f"{i}.jpg", exif=exif)
+        self.show_grid()
+        w = self.window
+        grid = w.grid
+        top = w.findChild(QToolBar, "navigationToolbar")
+        self.assertFalse(top.isAncestorOf(w.icon_size))
+        self.assertFalse(top.isAncestorOf(w.view_mode))
+        self.assertTrue(set(top.actions()).isdisjoint(w.view_actions.values()))
+        self.assertIs(w.icon_size.parent(), w.view_mode.parent())
+        self.assertEqual([w.view_mode.itemText(i) for i in range(3)], ["Details", "Grid", "Masonry"])
+        self.select(1)
+        chosen = w.selected_item_paths()
+        w.view_mode.setCurrentText("Masonry")
+        self.wait_for(lambda: grid.tiles and grid.tile(0).height() < grid.tile(1).height())
+        controls = w.view_mode.parent().parent()
+        wide = sum(bar.sizeHint().width() for bar in controls.bars) + 800
+        for width, size in [(900, "Small"), (wide, "Large"), (1200, "Medium")]:
+            w.resize(width, 780)
+            w.icon_size.setCurrentText(size)
+            self.wait_for(lambda: grid.ncols == round((grid.viewport().width() + 6) / (w.icon_size.currentData() + 6)))
+            self.assertEqual(grid.tile(0).height() - grid.caption, round(grid.width_px * 2 / 3))
+            for row in range(1, 5):
+                self.assertEqual(grid.tile(row).height() - grid.caption, round(grid.width_px * 3 / 2))
+            if width == wide:
+                left = w.view_mode.parent()
+                right = w.size_filter.parent()
+                self.wait_for(lambda: left.geometry().center().y() == right.geometry().center().y())
+                center = (left.mapTo(w, left.rect().topLeft()).x() + right.mapTo(w, right.rect().topRight()).x()) / 2
+                self.assertAlmostEqual(center, grid.mapTo(w, grid.rect().center()).x(), delta=2)
+        w.view_mode.setCurrentText("Grid")
+        self.assertEqual(len({grid.tile(i).height() for i in range(5)}), 1)
+        w.view_mode.setCurrentText("Details")
+        self.wait_for(lambda: not w.pending_restore)
+        self.assertFalse(w.icon_size.isEnabled())
+        self.assertEqual(w.selected_item_paths(), chosen)
+
     def test_three_modes_layout_hit_testing_and_restore(self):
         sizes = [(60, 90), (90, 60), (60, 60)] * 24
         for i, size in enumerate(sizes):
@@ -228,6 +293,7 @@ class GridControlTests(QtCase):
         self.wait_for(lambda: w.current_path == str(self.folder) and not w.pending_restore)
         self.assertTrue(grid.masonry)
         self.assertTrue(w.view_actions["masonry"].isChecked())
+        self.assertEqual(w.view_mode.currentText(), "Masonry")
 
     def test_file_size_boundaries_and_menu(self):
         # Supply exact byte counts in the in-memory records without allocating large files.

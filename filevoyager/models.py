@@ -23,7 +23,8 @@ def read_dimensions(records, cached, cancelled, publish):
     suffixes = tuple(IMAGE_SUFFIXES)
     ratios = {}
     batch = {}
-    batch_size = 256
+    # Start reflow while the worker continues reading the rest of the folder.
+    batch_size = 16
     for record in records:
         if cancelled.is_set():
             return
@@ -33,7 +34,12 @@ def read_dimensions(records, cached, cancelled, publish):
             ratios[record] = cached[record]
         else:
             with Image.open(record.path) as image:
-                ratios[record] = batch[record] = image.width / image.height
+                width, height = image.size
+                # PNG getexif() decodes pixels. Read only metadata available in the header.
+                if image.format != "PNG" or "exif" in image.info:
+                    if image.getexif().get(274) in (5, 6, 7, 8):
+                        width, height = height, width
+                ratios[record] = batch[record] = width / height
             if len(batch) == batch_size:
                 publish(cancelled, batch)
                 batch = {}
