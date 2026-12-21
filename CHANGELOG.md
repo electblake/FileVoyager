@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-20
+
 ### Added
 
 - Added ascending and descending grid sorting by name, size, type, and date modified. Selected files stay selected when the order changes.
