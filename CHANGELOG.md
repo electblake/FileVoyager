@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-21
+
 ### Added
 
 - Added Open in File Explorer to the grid’s right-click menu. It opens the clicked folder or selects the clicked file in its containing folder.
