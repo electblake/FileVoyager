@@ -59,6 +59,7 @@ class ThumbnailModel(QSortFilterProxyModel):
         self.requested_orientation = ""
         self.orientation = ""
         self.ratios = {}
+        self.video_ratios = {}
         self.dimensions_ready = False
         self.masonry = False
         self.batchReady.connect(self.publish_dimensions)
@@ -82,6 +83,7 @@ class ThumbnailModel(QSortFilterProxyModel):
         if self.orientation_future is not None:
             self.cancel_orientation.set()
         self.ratios = {}
+        self.video_ratios.clear()
 
     def publish_dimensions(self, token, batch):
         if self.masonry and self.orientation_future is not None and token is self.cancel_orientation and not token.is_set():
@@ -94,7 +96,11 @@ class ThumbnailModel(QSortFilterProxyModel):
         else:
             nodes = (self.mapToSource(self.index(row, 0, root)).internalPointer()
                      for row in range(self.rowCount(root)))
-        return (self.ratios.get(node.record) for node in nodes)
+        # Video shapes come from the Shell thumbnails, independently of the still-image filter.
+        ratios = self.ratios
+        if self.video_ratios:
+            ratios = ratios | self.video_ratios
+        return (ratios.get(node.record) for node in nodes)
 
     def set_size_ranges(self, ranges):
         self.beginFilterChange()
@@ -121,6 +127,9 @@ class ThumbnailModel(QSortFilterProxyModel):
 
     def directory_scanned(self, path):
         if path == self.sourceModel().current.path:
+            if self.video_ratios:
+                current = self.sourceModel().current.records
+                self.video_ratios = {r: self.video_ratios[r] for r in current if r in self.video_ratios}
             self.dimensions_ready = False
             self.refresh_orientations()
 

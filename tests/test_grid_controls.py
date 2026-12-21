@@ -255,6 +255,49 @@ class GridControlTests(QtCase):
         self.assertEqual(w.orientation.currentIndex(), 0)
         self.assertEqual(self.names(), ["text.txt"])
 
+    def test_video_only_masonry_from_grid_and_cold_cache(self):
+        for i in range(48):
+            (self.folder / f"{i:02}.MP4").touch()
+
+        def video_thumbnail(path, width, height):
+            if int(os.path.basename(path)[:2]) % 2:
+                return image_result(path, width, height // 2)
+            return image_result(path, width // 2, height)
+
+        settings = QSettings(str(self.folder.with_suffix(".ini")), QSettings.Format.IniFormat)
+        w = ExplorerWindow(str(self.folder), video_thumbnail, preferences=FolderPreferences(settings))
+        self.addCleanup(w.close)
+        w.show()
+        grid = w.grid
+        self.wait_for(lambda: grid.count == 48 and w.thumbnails.completed >= 12)
+        self.assertEqual(grid.tile(0).height(), grid.tile(1).height())
+        for size in ("Medium", "Large"):
+            w.icon_size.setCurrentText(size)
+            w.view_mode.setCurrentText("Masonry")
+            self.wait_for(lambda: grid.tiles and grid.tile(0).height() > grid.tile(1).height())
+            for row, factor in [(0, 2), (1, 0.5)]:
+                self.assertAlmostEqual(grid.tile(row).height() - grid.caption, grid.width_px * factor, delta=4)
+            self.assertEqual(grid.tile(grid.ncols).left(), grid.tile(1).left())
+            w.view_mode.setCurrentText("Grid")
+            self.assertFalse(grid.tiles)
+            self.assertEqual(grid.tile(0).height(), grid.tile(1).height())
+            w.model.clear_dimensions()
+            w.cache.entries.clear()
+            w.cache.bytes_used = 0
+
+    def test_masonry_populates_visible_videos_beyond_first_queue(self):
+        for i in range(150):
+            (self.folder / f"{i:03}.mp4").touch()
+        self.show_grid()
+        w = self.window
+        w.resize(2300, 1450)
+        w.icon_size.setCurrentText("Small")
+        w.view_mode.setCurrentText("Masonry")
+        grid = w.grid
+        self.wait_for(lambda: len(grid.visible_rows()) > 128 and grid.tiles
+                      and all(grid.tile(i).height() == grid.width_px + grid.caption for i in grid.visible_rows()), 15)
+        self.assertLessEqual(w.thumbnails.peak_pending, 128)
+
     def test_masonry_reflows_before_scan_finishes(self):
         for i in range(40):
             Image.new("RGB", (30, 60) if i % 2 else (60, 30)).save(self.folder / f"{i:02}.png")

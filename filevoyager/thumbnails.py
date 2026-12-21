@@ -8,7 +8,10 @@ import os
 from PySide6.QtCore import QObject, QTimer, Qt, Signal
 from PySide6.QtGui import QIcon, QPixmap
 
-from filevoyager.models import MEDIA_EXTENSIONS
+from filevoyager.models import MEDIA_EXTENSIONS, VIDEO_SUFFIXES
+
+
+VIDEO_EXTENSIONS = frozenset(suffix[1:] for suffix in VIDEO_SUFFIXES)
 
 
 def load_existing_thumbnail(load_image, path, pixels):
@@ -77,6 +80,7 @@ class ThumbnailController(QObject):
         self.stale_results = 0
         self.peak_active = 0
         self.peak_pending = 0
+        self.more_visible = False
         self.enabled = False
         self.closed = False
         self.refresh_timer = QTimer(self)
@@ -124,11 +128,14 @@ class ThumbnailController(QObject):
         active_keys = {key for generation, key in self.active.values()
                        if generation == self.generation}
         requests = []
+        dimensions_changed = False
+        self.more_visible = False
         for row in self.grid.candidate_rows():
             index = self.model.index(row, 0, root)
             source_index = self.model.mapToSource(index)
             path = source.filePath(source_index)
-            if path.rpartition(".")[2].lower() not in MEDIA_EXTENSIONS or source.isDir(source_index):
+            extension = path.rpartition(".")[2].lower()
+            if extension not in MEDIA_EXTENSIONS or source.isDir(source_index):
                 continue
             modified, size = source.file_metadata(source_index)
             tile = self.grid.tile(row)
@@ -136,9 +143,23 @@ class ThumbnailController(QObject):
             pixels = min(2048, round(edge * ratio))
             key = ThumbnailKey(path, modified, size, pixels, ratio)
             self.model.keys[path] = key
-            if (self.model.cache.get(key) is None and key not in active_keys
-                    and key not in self.requested):
-                requests.append(key)
+            icon = self.model.cache.get(key)
+            if icon is None:
+                if key not in active_keys and key not in self.requested:
+                    # Bound queued work without cutting off a large visible viewport.
+                    if len(requests) == 128:
+                        self.more_visible = True
+                        break
+                    requests.append(key)
+            elif self.grid.masonry and extension in VIDEO_EXTENSIONS:
+                record = source_index.internalPointer().record
+                # Keep the first measured shape stable across thumbnail size changes.
+                if record not in self.model.video_ratios:
+                    shape = icon.availableSizes()[0]
+                    self.model.video_ratios[record] = shape.width() / shape.height()
+                    dimensions_changed = True
+        if dimensions_changed:
+            self.model.dimensionsChanged.emit()
         # Replace stale viewport work; the executor itself never has a backlog.
         self.pending = deque(requests)
         self.peak_pending = max(self.peak_pending, len(self.pending))
@@ -178,10 +199,14 @@ class ThumbnailController(QObject):
             self.requested.discard(key)
             self.model.cache.put(key, image)
             self.completed += 1
-            index = self.model.mapFromSource(source.index(key.path))
+            source_index = source.index(key.path)
+            index = self.model.mapFromSource(source_index)
             if index.isValid() and self.model.keys.get(key.path) == key:
                 changed.append(index)
-        # Only dimension batches change geometry. Thumbnail arrivals just repaint cells.
+                # Coalesce new video shapes in the same refresh pass as cache hits.
+                if (self.grid.masonry and key.path.rpartition(".")[2].lower() in VIDEO_EXTENSIONS
+                        and source_index.internalPointer().record not in self.model.video_ratios):
+                    self.schedule()
         for index in changed:
             rect = self.grid.visualRect(index)
             if rect.intersects(self.grid.viewport().rect()):
@@ -192,6 +217,8 @@ class ThumbnailController(QObject):
             self.dispatch()
         if not self.active:
             self.poll_timer.stop()
+            if self.enabled and self.more_visible:
+                self.schedule()
 
     def close(self):
         self.closed = True

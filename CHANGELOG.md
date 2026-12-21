@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed Masonry using uniform Grid rows for videos. Tiles now follow video thumbnail proportions, including in video-only folders.
+- Fixed missing thumbnails when more than 128 items are visible at once.
+
 ## [0.8.0] - 2026-12-21
 
 ### Added

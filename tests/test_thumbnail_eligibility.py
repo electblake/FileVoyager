@@ -49,7 +49,7 @@ class ThumbnailEligibilityTests(unittest.TestCase):
         future.set_result(None)
         controller = SimpleNamespace(model=Mock(), active={future: (0, key)},
                                      requestFinished=Mock(), generation=0, requested={key},
-                                     enabled=True, dispatch=Mock(), poll_timer=Mock())
+                                     enabled=True, more_visible=False, dispatch=Mock(), poll_timer=Mock())
         ThumbnailController.poll(controller)
         controller.model.cache.put.assert_not_called()
         controller.dispatch.assert_called_once_with()

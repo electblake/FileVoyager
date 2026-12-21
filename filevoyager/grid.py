@@ -103,7 +103,7 @@ class ThumbnailGrid(QAbstractItemView):
         self.pitch = self.width_px * 3 // 4 + self.caption + GAP
         self.tiles = []
         self.columns = []
-        if self.masonry and self.count and self.model().ratios:
+        if self.masonry and self.count and (self.model().ratios or self.model().video_ratios):
             self.layout_columns()
         else:
             self.extent = ((self.count + self.ncols - 1) // self.ncols) * self.pitch - GAP
@@ -160,6 +160,8 @@ class ThumbnailGrid(QAbstractItemView):
         self.executeDelayedItemsLayout()
         visible = list(self.visible_rows())
         seen = set(visible)
+        if len(visible) >= limit:
+            return visible
         return (visible + [row for row in self.visible_rows(self.pitch) if row not in seen])[:limit]
 
     def indexAt(self, point):
