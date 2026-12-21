@@ -90,6 +90,9 @@ class UpdateTests(QtCase):
         payload = b"x" * 2097155
         release = self.release()
         requests = []
+        # Keep response sockets alive until the worker has consumed their Content-Length.
+        # Closing immediately after write can reset a Windows loopback transfer.
+        consumed = threading.Event()
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
@@ -99,6 +102,7 @@ class UpdateTests(QtCase):
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+                consumed.wait()
 
             def log_message(self, *args):
                 pass
@@ -106,6 +110,7 @@ class UpdateTests(QtCase):
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
+        self.addCleanup(consumed.set)
         thread = threading.Thread(target=lambda: server.serve_forever(poll_interval=0.01), daemon=True)
         thread.start()
         address = f"http://127.0.0.1:{server.server_port}"
