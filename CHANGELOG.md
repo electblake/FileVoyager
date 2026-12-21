@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added the optional Voyager theme with gunmetal surfaces, silver text, cyan selections, and red accents.
+- Added a keyboard focus indicator beside filenames in Grid and Masonry.
+
+### Changed
+
+- Made `modern_dark` the default when no theme is saved. Existing theme choices, including `github_light`, are preserved.
+
+### Fixed
+
+- Improved the contrast of selected text in inactive windows using `modern_dark`.
+
 ## [0.7.1] - 2026-12-21
 
 ### Added

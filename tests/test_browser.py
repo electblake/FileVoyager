@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import qt_themes
 from PySide6.QtCore import QItemSelection, QItemSelectionModel, QSettings, Qt
-from PySide6.QtGui import QImage
+from PySide6.QtGui import QImage, QPalette
 from PySide6.QtTest import QSignalSpy, QTest
 from PySide6.QtWidgets import QDialogButtonBox, QLineEdit, QMessageBox, QToolBar, QWidget
 from support import QtCase
@@ -167,7 +167,10 @@ class BrowserTests(QtCase):
         window.menuBar().actions()[2].menu().actions()[0].trigger()
         dialog = window.theme_dialog
         self.assertTrue(dialog.isVisible())
-        self.assertEqual(dialog.theme.count(), len(qt_themes.get_themes()))
+        self.assertEqual({dialog.theme.itemText(i) for i in range(dialog.theme.count())},
+                         set(qt_themes.get_themes()) | {"Voyager"})
+        self.assertEqual(qt_themes.get_theme(), qt_themes.get_theme("modern_dark"))
+        self.assertEqual(dialog.theme.currentText(), "modern_dark")
         dialog.theme.setCurrentText("nord")
         self.assertEqual(self.app.palette(), initial)
         self.assertFalse(window.preferences.settings.contains("appearance/theme"))
@@ -195,6 +198,57 @@ class BrowserTests(QtCase):
         reopened = ExplorerWindow(str(self.first), image_result, preferences=FolderPreferences(stored))
         self.addCleanup(reopened.close)
         self.assertEqual(qt_themes.get_theme(), qt_themes.get_theme("nord"))
+
+    def test_explicit_light_and_voyager_survive_reopening_and_switching(self):
+        settings = QSettings(str(self.root / "theme-choice.ini"), QSettings.Format.IniFormat)
+        settings.setValue("appearance/theme", "github_light")
+        settings.sync()
+        for current, chosen in (("github_light", "Voyager"), ("Voyager", "github_light"),
+                                ("github_light", "Voyager")):
+            window = ExplorerWindow(str(self.first), image_result, preferences=FolderPreferences(
+                QSettings(settings.fileName(), QSettings.Format.IniFormat)))
+            self.addCleanup(window.close)
+            window.show()
+            window.show_theme()
+            dialog = window.theme_dialog
+            self.assertEqual(dialog.theme.currentText(), current)
+            self.assertEqual(qt_themes.get_theme(), window.themes[current])
+            dialog.theme.setCurrentText(chosen)
+            self.assertEqual(settings.value("appearance/theme"), current)
+            self.assertEqual(qt_themes.get_theme(), window.themes[current])
+            dialog.buttons.button(QDialogButtonBox.StandardButton.Apply).click()
+            self.app.processEvents()
+            self.assertEqual(qt_themes.get_theme(), window.themes[chosen])
+            self.assertEqual(settings.value("appearance/theme"), chosen)
+            dialog.reject()
+            window.close()
+
+    def test_voyager_contrast(self):
+        def luminance(color):
+            channels = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4
+                        for v in color.getRgbF()[:3]]
+            return sum(c * weight for c, weight in zip(channels, (.2126, .7152, .0722)))
+
+        window = self.open_window()
+        window.show_theme()
+        dialog = window.theme_dialog
+        dialog.theme.setCurrentText("Voyager")
+        dialog.apply_theme()
+        self.app.processEvents()
+        role = QPalette.ColorRole
+        for widget in (window.grid, window.details, window.tree, window.item_menus[window.grid],
+                       dialog, dialog.theme):
+            palette = widget.palette()
+            for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive):
+                for foreground, background in ((role.Text, role.Base), (role.ButtonText, role.Button),
+                                               (role.WindowText, role.Window),
+                                               (role.HighlightedText, role.Highlight)):
+                    values = [luminance(palette.color(group, r)) for r in (foreground, background)]
+                    self.assertGreaterEqual((max(values) + .05) / (min(values) + .05), 4.5,
+                                            (widget, group, foreground))
+        accent = self.app.palette().color(QPalette.ColorGroup.Active, role.Accent)
+        self.assertEqual(accent, window.themes["Voyager"].red)
+        self.assertGreaterEqual((luminance(accent) + .05) / (luminance(self.app.palette().base().color()) + .05), 3)
 
     def test_theme_switching_preserves_browser_state_and_style(self):
         window = self.open_window()

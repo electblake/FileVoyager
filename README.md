@@ -12,6 +12,10 @@ FileVoyager is a Windows file browser for organizing photos, videos, and other f
 
 To add **Open in FileVoyager** to the right-click menu for folders, folder backgrounds, and drives, choose **Help → Install in File Explorer** and click **Install in File Explorer**. You can also select this option during setup if the installer offers it.
 
+## Choose a theme
+
+FileVoyager starts with **modern_dark** when you have no saved theme. To use the logo’s gunmetal, silver, cyan, and red palette, choose **View → Theme…**, select **Voyager**, and click **Apply**. FileVoyager remembers your choice across restarts. Updates keep your existing theme, including **github_light**.
+
 ## Browse and preview
 
 - **Switch views.** Choose **Details** for a table, **Grid** for aligned rows, or **Masonry** for columns that follow each image’s proportions. FileVoyager remembers the view and thumbnail size for each folder.

@@ -5,7 +5,6 @@ import os
 from pathlib import Path
 import subprocess
 
-import qt_themes
 from PySide6.QtCore import QDir, QEvent, QItemSelection, QItemSelectionModel, QSignalBlocker, QTimer, Qt
 from PySide6.QtGui import QAction, QActionGroup
 from PySide6.QtWidgets import (
@@ -29,7 +28,7 @@ from filevoyager.item_actions import (
 from filevoyager.folder_merge import FolderMerge
 from filevoyager.link_drag import LinkDrag
 from filevoyager.selection import selected_row_count, selected_rows
-from filevoyager.themes import ThemeDialog
+from filevoyager.themes import ThemeDialog, available_themes, set_theme, theme_name
 from filevoyager.clipboard import CutItemDelegate, FileClipboard
 
 
@@ -75,9 +74,8 @@ class ExplorerWindow(QMainWindow):
         self.resize(1180, 780)
         self.current_path = ""
         self.preferences = FolderPreferences() if preferences is None else preferences
-        self.themes = qt_themes.get_themes()
-        qt_themes.set_theme(self.themes[
-            self.preferences.settings.value("appearance/theme", "github_light", type=str)])
+        self.themes = available_themes()
+        set_theme(theme_name(self.preferences.settings), self.themes, style="fusion")
         self.theme_dialog = None
         self.shortcuts = Shortcuts(self.preferences.settings)
         self.shortcuts_dialog = None

@@ -31,6 +31,10 @@ class GridDelegate(CutItemDelegate):
         label = bounds.adjusted(2, image.height(), -2, 0)
         text = option.fontMetrics.elidedText(option.text, Qt.TextElideMode.ElideMiddle, label.width())
         painter.drawText(label, Qt.AlignmentFlag.AlignCenter, text)
+        if option.state & QStyle.StateFlag.State_HasFocus:
+            # Use the caption so the focus cue stays visible against any photo.
+            cue = palette.highlightedText() if selected else palette.accent()
+            painter.fillRect(bounds.left(), label.top(), 2, label.height(), cue)
 
 
 class ThumbnailGrid(QAbstractItemView):
@@ -269,13 +273,16 @@ class ThumbnailGrid(QAbstractItemView):
         painter = QPainter(self.viewport())
         option = QStyleOptionViewItem()
         self.initViewItemOption(option)
-        base = option.state
+        base = option.state & ~QStyle.StateFlag.State_HasFocus
+        focused = self.currentIndex().row() if self.hasFocus() else -1
         for row in self.visible_rows():
             option.rect = self.tile(row).translated(0, -self.verticalOffset())
             if not event.rect().intersects(option.rect):
                 continue
             index = self.model().index(row, 0, self.rootIndex())
             option.state = base
+            if row == focused:
+                option.state |= QStyle.StateFlag.State_HasFocus
             if self.selectionModel().isSelected(index):
                 option.state |= QStyle.StateFlag.State_Selected
             self.itemDelegate().paint(painter, option, index)
