@@ -33,6 +33,9 @@ class FolderMergeTests(QtCase):
             self.assertEqual(dialog.textFormat(), Qt.TextFormat.PlainText)
             self.assertIn(str(question.source), dialog.informativeText())
             self.assertIn(str(question.destination), dialog.informativeText())
+            if not question.folder:
+                self.assertEqual(dialog.defaultButton().text(), "&Skip")
+                self.assertIs(dialog.escapeButton(), dialog.button(QMessageBox.StandardButton.Cancel))
             choice = remaining.pop(0)
             if isinstance(choice, QMessageBox.StandardButton):
                 dialog.button(choice).click()
@@ -42,6 +45,7 @@ class FolderMergeTests(QtCase):
         self.merge.question.connect(answer)
         future = self.executor.submit(self.merge.merge, self.source, self.destination)
         self.wait_for(future.done)
+        self.merge.question.disconnect(answer)
         self.assertEqual(remaining, [])
         return future.result()
 
@@ -78,6 +82,43 @@ class FolderMergeTests(QtCase):
         self.assertEqual((self.source / "same.txt").read_text(), "new")
         self.assertEqual((self.destination / "same.txt").read_text(), "old")
         self.assertEqual((self.destination / "unique.txt").read_text(), "unique")
+
+    def test_bulk_choices_cover_nested_files_and_expire_after_each_merge(self):
+        conflicts = ["first.txt", "nested/second.txt", "nested/third.txt"]
+        for folder, value in ((self.source, "new"), (self.destination, "old")):
+            (folder / "nested").mkdir()
+            for name in conflicts:
+                (folder / name).write_text(value)
+        (self.source / "nested/unique.txt").write_text("unique")
+        yes = QMessageBox.StandardButton.Yes
+        result = self.run_merge([yes, "Skip All"])
+        self.assertIn("skipped items kept", result)
+        for name in conflicts:
+            self.assertEqual((self.source / name).read_text(), "new")
+            self.assertEqual((self.destination / name).read_text(), "old")
+        self.assertFalse((self.source / "nested/unique.txt").exists())
+        self.assertEqual((self.destination / "nested/unique.txt").read_text(), "unique")
+
+        self.assertEqual(self.run_merge([yes, "Replace All"]), "Folder merge complete")
+        self.assertFalse(self.source.exists())
+        for name in conflicts:
+            self.assertEqual((self.destination / name).read_text(), "new")
+
+        self.source.mkdir()
+        (self.source / "first.txt").write_text("later")
+        self.run_merge([yes, "&Skip"])
+        self.assertEqual((self.source / "first.txt").read_text(), "later")
+        self.assertEqual((self.destination / "first.txt").read_text(), "new")
+
+    def test_single_choices_prompt_again_before_bulk_choice(self):
+        for i in range(4):
+            (self.source / str(i)).write_text("new")
+            (self.destination / str(i)).write_text("old")
+        self.run_merge([QMessageBox.StandardButton.Yes, "&Replace", "&Skip", "Replace All"])
+        remaining, = self.source.iterdir()
+        self.assertEqual(remaining.read_text(), "new")
+        for file in self.destination.iterdir():
+            self.assertEqual(file.read_text(), "old" if file.name == remaining.name else "new")
 
     def test_cancel_duplicate_retains_both_versions(self):
         (self.source / "same.txt").write_text("new")

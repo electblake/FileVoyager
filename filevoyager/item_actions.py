@@ -23,6 +23,24 @@ def copy_item(source, destination, replace=False):
     shutil.copystat(source, destination)
 
 
+def operation_prompt(ask):
+    """Share one file decision across a transfer, including its nested folders."""
+    file_choice = None
+
+    def prompt(source, destination, folder):
+        nonlocal file_choice
+        if folder:
+            return ask(source, destination, True)
+        if file_choice is None:
+            answer = ask(source, destination, False)
+            if answer not in ("replace_all", "skip_all"):
+                return answer
+            file_choice = answer.removesuffix("_all")
+        return file_choice
+
+    return prompt
+
+
 def transfer_item(source, destination, copy_mode, ask, confirm_folder=True):
     if source == destination:
         return True
@@ -75,6 +93,7 @@ def prepare_destination(paths, destination, ask):
 
 
 def transfer_items(paths, destination, copy_mode, ask):
+    ask = operation_prompt(ask)
     for source in paths:
         target = destination / source.name
         if copy_mode and source == target:
@@ -89,6 +108,7 @@ def transfer_items(paths, destination, copy_mode, ask):
 
 
 def pack_to_folder(paths, destination, copy_mode, ask):
+    ask = operation_prompt(ask)
     if not prepare_destination(paths, destination, ask):
         return "Action cancelled"
     for source in paths:
@@ -99,6 +119,7 @@ def pack_to_folder(paths, destination, copy_mode, ask):
 
 
 def join_to_folder(paths, destination, copy_mode, ask):
+    ask = operation_prompt(ask)
     if not prepare_destination(paths, destination, ask):
         return "Action cancelled"
     for folder in paths:

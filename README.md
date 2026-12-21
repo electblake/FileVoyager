@@ -38,6 +38,15 @@ Turn on **Select** to toggle items with a click. FileVoyager remembers each fold
 - Choose **Pack to Folder…** and type a new folder name or pick an existing subfolder.
 - FileVoyager moves the items by default. Check **Copy mode** to keep the originals in place, then click **OK**.
 
+## Resolve file conflicts
+
+When a file already exists at the destination, choose **Replace** or **Skip** for that file. **Skip** is the default.
+
+- **Replace All** overwrites the current conflicting file and any remaining conflicts in the operation.
+- **Skip All** keeps both versions in their original locations and continues transferring files with no conflicts.
+
+Both choices expire when the operation ends. **Remember my decision** in the folder confirmation applies only to folder merges.
+
 ## Developer documentation
 
 [Run from source](docs/source-setup.md) · [Build the installer](packaging/README.md) · [Thumbnail internals](docs/thumbnail-service.md) · [Loading and scrolling performance](docs/loading-performance-validation.md) · [Testing](tests/README.md)

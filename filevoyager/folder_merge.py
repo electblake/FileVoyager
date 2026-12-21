@@ -8,7 +8,7 @@ from threading import Event
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import QCheckBox, QMessageBox
 
-from filevoyager.item_actions import transfer_contents
+from filevoyager.item_actions import operation_prompt, transfer_contents
 
 PACK_MERGE = "remembered/pack_merge"
 
@@ -100,14 +100,17 @@ class FolderMerge(QObject):
                 f"Replace this file?\n\n{question.destination}\nDate created: {question.destination_created}"
                 f"\n\nWith this file:\n\n{question.source}\nDate created: {question.source_created}")
             replace = dialog.addButton("&Replace", QMessageBox.ButtonRole.AcceptRole)
+            replace_all = dialog.addButton("Replace All", QMessageBox.ButtonRole.AcceptRole)
             skip = dialog.addButton("&Skip", QMessageBox.ButtonRole.NoRole)
+            skip_all = dialog.addButton("Skip All", QMessageBox.ButtonRole.NoRole)
             cancel = dialog.addButton(QMessageBox.StandardButton.Cancel)
             dialog.setDefaultButton(skip)
             dialog.setEscapeButton(cancel)
 
             def answered():
-                clicked = dialog.clickedButton()
-                question.answer = "replace" if clicked is replace else "skip" if clicked is skip else "cancel"
+                choices = {replace: "replace", replace_all: "replace_all", skip: "skip",
+                           skip_all: "skip_all", cancel: "cancel", None: "cancel"}
+                question.answer = choices[dialog.clickedButton()]
                 question.answered.set()
         dialog.finished.connect(answered)
         dialog.open()
@@ -122,4 +125,4 @@ class FolderMerge(QObject):
         return "Folder merge complete; skipped items kept in source" if source.exists() else "Folder merge complete"
 
     def merge_contents(self, source, destination):
-        return transfer_contents(source, destination, False, self.ask, remove_source=True)
+        return transfer_contents(source, destination, False, operation_prompt(self.ask), remove_source=True)

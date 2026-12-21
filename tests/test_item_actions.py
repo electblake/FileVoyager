@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QDialogButtonBox, QInputDialog, QLineEdit, QMessag
 
 from support import QtCase
 from test_browser import image_result
-from filevoyager.item_actions import flatten_folders, join_to_folder, pack_to_folder, transfer_item
+from filevoyager.item_actions import flatten_folders, join_to_folder, pack_to_folder, transfer_item, transfer_items
 from filevoyager.preferences import FolderPreferences
 from filevoyager.window import ExplorerWindow
 from filevoyager.file_model import directory_snapshot
@@ -24,6 +24,46 @@ class ItemOperationTests(unittest.TestCase):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.root = Path(scratch.name)
+
+    def test_skip_all_in_transfer_keeps_folder_confirmations_and_unique_files(self):
+        destination = self.root / "target"
+        destination.mkdir()
+        paths = (self.root / "first", self.root / "second")
+        for source in paths:
+            source.mkdir()
+            target = destination / source.name
+            target.mkdir()
+            (source / "same.txt").write_text("new")
+            (target / "same.txt").write_text("old")
+            (source / "unique.txt").write_text("unique")
+        ask = Mock(side_effect=["merge", "skip_all", "merge"])
+        transfer_items(paths, destination, False, ask)
+        self.assertEqual([call.args[2] for call in ask.call_args_list], [True, False, True])
+        for source in paths:
+            self.assertEqual((source / "same.txt").read_text(), "new")
+            self.assertEqual((destination / source.name / "same.txt").read_text(), "old")
+            self.assertEqual((destination / source.name / "unique.txt").read_text(), "unique")
+            self.assertFalse((source / "unique.txt").exists())
+
+    def test_replace_all_across_pack_and_join_copy_inputs(self):
+        for operation in (pack_to_folder, join_to_folder):
+            with self.subTest(operation=operation):
+                target = self.root / operation.__name__
+                target.mkdir()
+                inputs = []
+                for name in ("a", "b"):
+                    folder = self.root / (operation.__name__ + name)
+                    folder.mkdir()
+                    source = folder / name
+                    source.write_text("new")
+                    (target / name).write_text("old")
+                    inputs.append(folder if operation is join_to_folder else source)
+                ask = Mock(side_effect=["merge", "replace_all"])
+                operation(inputs, target, True, ask)
+                self.assertEqual([call.args[2] for call in ask.call_args_list], [True, False])
+                for name in ("a", "b"):
+                    self.assertEqual((target / name).read_text(), "new")
+                    self.assertEqual((self.root / (operation.__name__ + name) / name).read_text(), "new")
 
     def test_move_failure_does_not_copy_over_a_new_conflict(self):
         source, target = self.root / "source.txt", self.root / "target.txt"
