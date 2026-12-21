@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-21
+
 ### Added
 
 - Added Replace All and Skip All to the Replace or Skip File dialog. Each choice applies to the current conflict and all remaining file conflicts in that operation.
