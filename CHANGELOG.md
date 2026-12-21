@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-21
+
 ### Added
 
 - Added Masonry alongside Details and Grid. Images keep their proportions and fill the shortest column first. FileVoyager remembers the chosen view for each folder.
