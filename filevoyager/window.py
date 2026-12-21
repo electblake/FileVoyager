@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from filevoyager.activity import Activity, Job, logger
 from filevoyager.file_model import LENGTH_SORT
 from filevoyager.grid import ThumbnailGrid
 from filevoyager.size_filter import SizeFilter
@@ -39,6 +40,7 @@ def resolve_directory(path):
     with os.scandir(resolved) as entries:
         media = any(entry.name.rpartition(".")[2].lower() in MEDIA_EXTENSIONS
                     and entry.is_file() for entry in entries)
+    logger.info("Resolved %s · contains media: %s", resolved, media)
     return str(resolved), media
 
 
@@ -125,6 +127,9 @@ class ExplorerWindow(QMainWindow):
         style = self.style()
         folder_icon = style.standardIcon(QStyle.StandardPixmap.SP_DirIcon)
         file_icon = style.standardIcon(QStyle.StandardPixmap.SP_FileIcon)
+        self.activity = Activity(self)
+        self.navigation_job = Job("Navigation", 50)
+        self.action_job = Job("File action", 60)
         self.files = FileModel(folder_icon, file_icon, self)
         self.files.folderMergeRequested.connect(self.merge_renamed_folder)
         self.folders = DirectoryTreeModel(folder_icon, self)
@@ -212,6 +217,11 @@ class ExplorerWindow(QMainWindow):
                            self.similarity_dock.toggleViewAction())
 
         self.thumbnails = ThumbnailController(self.grid, self.model, load_image, self)
+        self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, self.activity)
+        self.activity.hide()
+        for job in (self.navigation_job, self.files.list_job, self.files.length_job,
+                    self.folders.job, self.action_job):
+            self.activity.watch(job)
         self.update_dialog = None
         self.explorer_install_dialog = None
         file_menu = self.menuBar().addMenu("&File")
@@ -223,6 +233,9 @@ class ExplorerWindow(QMainWindow):
         self.edit_menu = self.menuBar().addMenu("&Edit")
         view_menu = self.menuBar().addMenu("&View")
         view_menu.addAction("&Theme…", self.show_theme)
+        view_menu.addSeparator()
+        for dock in (self.preview_dock, self.similarity_dock, self.activity):
+            view_menu.addAction(dock.toggleViewAction())
         help_menu = self.menuBar().addMenu("&Help")
         updates_action = help_menu.addAction("Check for updates…", self.show_updates)
         self.shortcuts.add("updates", "Check for updates", "", updates_action)
@@ -283,6 +296,7 @@ class ExplorerWindow(QMainWindow):
         self.model.orientationChanged.connect(self.update_status)
         self.files.directoryLoaded.connect(self.directory_loaded)
         self.restore_app_state()
+        self.statusBar().show()
         history_position = None
         if folder is None:
             folder = self.preferences.settings.value("last_folder", str(Path.home()), type=str)
@@ -373,6 +387,7 @@ class ExplorerWindow(QMainWindow):
         self.up_action.triggered.connect(lambda: self.navigate(str(Path(self.current_path).parent)))
         self.refresh_action = QAction(style.standardIcon(QStyle.StandardPixmap.SP_BrowserReload), "Refresh", self)
         self.shortcuts.add("refresh", "Refresh", "F5", self.refresh_action)
+        self.refresh_action.triggered.connect(self.activity.dismiss_notice)
         self.refresh_action.triggered.connect(lambda: self.files.request(self.files.current, True))
         self.refresh_action.triggered.connect(lambda: self.folders.directory_changed(self.current_path))
         self.open_explorer_action = QAction(
@@ -458,6 +473,7 @@ class ExplorerWindow(QMainWindow):
         layout.insertWidget(0, GridActions(display, sort, filter_bar, size_bar))
 
     def sort_grid(self):
+        self.activity.dismiss_notice()
         self.sort_direction.setEnabled(True)
         self.details.sortByColumn(self.sort_property.currentData(), self.sort_direction.currentData())
 
@@ -706,7 +722,8 @@ class ExplorerWindow(QMainWindow):
         self.action_future = self.action_executor.submit(execute_item_action, operation, args,
                                                          self.action_refresh_paths, self.preview_dock.future)
         self.file_clipboard.update()
-        self.statusBar().showMessage(label)
+        self.action_job.begin(label)
+        self.activity.refresh()
         self.update_item_actions()
         self.action_timer.start()
 
@@ -716,7 +733,6 @@ class ExplorerWindow(QMainWindow):
         self.action_timer.stop()
         future = self.action_future
         self.action_future = None
-        self.statusBar().clearMessage()
         self.files.setReadOnly(False)
         self.update_item_actions()
         result, refresh_paths = future.result()
@@ -740,11 +756,16 @@ class ExplorerWindow(QMainWindow):
         if path_key(self.current_path) not in self.action_refresh_paths:
             self.update_preview_selection()
         self.action_refresh_paths.clear()
-        self.statusBar().showMessage("Action complete" if result is None else result, 5000)
+        self.action_job.finish()
+        self.activity.notify("Action complete" if result is None else result, 60, 5)
 
     def navigate(self, path, history_position=None):
         self.preview_dock.set_item("")
         self.similarity_dock.set_folder("")
+        self.navigation_job.finish("Superseded")
+        self.files.job.finish("Superseded")
+        self.activity.dismiss_notice()
+        self.navigation_job.begin("Waiting to open folder", str(path))
         self.navigation_serial += 1
         self.navigation_pending = (self.navigation_serial, path, history_position)
         self.start_navigation()
@@ -756,7 +777,8 @@ class ExplorerWindow(QMainWindow):
             self.navigation_future = self.navigation_executor.submit(
                 resolve_directory, self.navigation_request[1])
             self.navigation_timer.start()
-            self.status.setText("Opening folder…")
+            self.navigation_job.report("Resolving folder")
+            self.activity.refresh()
 
     def finish_navigation(self):
         if self.navigation_future is None or not self.navigation_future.done():
@@ -767,6 +789,7 @@ class ExplorerWindow(QMainWindow):
         path, media_folder = future.result()
         serial, _, history_position = self.navigation_request
         if serial == self.navigation_serial:
+            self.navigation_job.finish()
             self.apply_directory(path, history_position, media_folder)
         self.start_navigation()
 
@@ -844,6 +867,7 @@ class ExplorerWindow(QMainWindow):
         if self.grid.masonry != masonry:
             self.grid.masonry = masonry
             self.grid.scheduleDelayedItemsLayout()
+        logger.info("View changed to %s", name)
         self.model.set_masonry(masonry)
         self.view_actions["masonry" if masonry else view].setChecked(True)
         with QSignalBlocker(self.view_mode):
@@ -940,10 +964,19 @@ class ExplorerWindow(QMainWindow):
         self.select_all_action.setEnabled(loaded and selected < count)
         self.select_none_action.setEnabled(selected > 0)
         self.invert_action.setEnabled(loaded and count > 0)
-        if self.model.requested_orientation != self.model.orientation:
-            self.status.setText("Reading image dimensions…")
-        else:
-            self.status.setText(f"{count:,} items   ·   {selected:,} selected")
+        self.status.setText(f"{count:,} items   ·   {selected:,} selected")
+
+    def media_status(self):
+        dock = self.similarity_dock
+        if dock.future is not None:
+            return dock.status.text()
+        if self.model.orientation_future is not None and not self.model.cancel_orientation.is_set():
+            return "Reading image dimensions…"
+        if self.preview_dock.future is not None:
+            return "Loading preview…"
+        if self.thumbnails.enabled and (self.thumbnails.pending or self.thumbnails.active):
+            return f"Loading thumbnails · {len(self.thumbnails.pending)} waiting"
+        return ""
 
     def update_preview_selection(self, *args):
         if self.action_future is not None:
@@ -1016,4 +1049,5 @@ class ExplorerWindow(QMainWindow):
         self.thumbnails.close()
         self.model.close()
         self.files.close()
+        self.activity.shutdown()
         super().closeEvent(event)

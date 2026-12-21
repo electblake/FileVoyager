@@ -13,6 +13,7 @@ The suite shares one QApplication and a Qt event-loop wait. Browser, similarity 
 Coverage includes:
 
 - Navigation, folder watching, history, sorting, shared selection, window and folder persistence.
+- Activity dock persistence, independent tree controls, worker logs, bounded retention, live status priority, superseded navigation and file-list batch counts.
 - Thumbnail scheduling bounds, stale results, failures, cache eviction, native bitmap ownership and GDI handle counts.
 - Image feature contracts, DBSCAN comparison against scikit-learn, cancellation and media similarity UI.
 - Real video decoding, paused seeking, play/pause, source release, and actual Windows DLL paths after decoding.

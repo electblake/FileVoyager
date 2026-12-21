@@ -1,4 +1,5 @@
 import argparse
+import logging
 import sys
 from ctypes import windll
 from pathlib import Path
@@ -23,6 +24,9 @@ def main():
     parser.add_argument("folder", nargs="?")
     args = parser.parse_args()
     configure_output(args.debug)
+    diagnostics = logging.StreamHandler(sys.stderr)
+    diagnostics.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    logging.getLogger().addHandler(diagnostics)
 
     from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication
@@ -36,7 +40,10 @@ def main():
     app.setWindowIcon(QIcon(str(Path(__file__).with_name("FileVoyager.ico"))))
     window = ExplorerWindow(args.folder, load_thumbnail_image)
     window.show()
-    return app.exec()
+    result = app.exec()
+    logging.getLogger().removeHandler(diagnostics)
+    diagnostics.close()
+    return result
 
 
 if __name__ == "__main__":

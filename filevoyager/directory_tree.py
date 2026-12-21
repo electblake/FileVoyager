@@ -8,6 +8,7 @@ import os
 
 from PySide6.QtCore import QFileSystemWatcher, QModelIndex, QTimer, Qt, Signal
 from PySide6.QtGui import QStandardItem, QStandardItemModel
+from filevoyager.activity import Job, current_job, logger
 from filevoyager.windows_shortcuts import folder_shortcut_targets
 
 
@@ -18,23 +19,47 @@ def path_key(path):
 def scan_directories(path):
     if not path:
         return [(drive, drive, "") for drive in os.listdrives()]
+    job = current_job.get()
     with os.scandir(path) as entries:
         directories = []
         shortcuts = []
-        for entry in entries:
+        scanned = 0
+        for scanned, entry in enumerate(entries, 1):
+            if job:
+                if job.ending == "Stopping":
+                    return []
+                if scanned == 1 or scanned % 64 == 0:
+                    job.report("Scanning tree entries", scanned)
             if entry.is_dir():
                 directories.append((entry.name, entry.path, ""))
             elif entry.name.lower().endswith(".lnk"):
                 shortcuts.append((entry.name, entry.path))
-    targets = folder_shortcut_targets(source for _, source in shortcuts)
+    if job:
+        job.report("Scanning tree entries", scanned)
+
+    def shortcut_paths():
+        for done, (_, source) in enumerate(shortcuts):
+            if job:
+                if job.ending == "Stopping":
+                    return
+                job.report("Resolving tree shortcuts", done, len(shortcuts))
+            yield source
+
+    targets = folder_shortcut_targets(shortcut_paths())
+    if job and job.ending == "Stopping":
+        return []
     directories.extend((name, source, targets[source]) for name, source in shortcuts if targets[source])
     directories.sort(key=lambda entry: entry[0].casefold())
     return directories
 
 
 def directory_changes(path, children, branch_path, targets):
+    directories = scan_directories(path)
+    job = current_job.get()
+    if job and job.ending == "Stopping":
+        return deque(), deque()
     entries = [(name, os.path.join(branch_path, name) if branch_path else source, target, source)
-               for name, source, target in scan_directories(path)]
+               for name, source, target in directories]
     desired = {path_key(branch): target for _, branch, target, _ in entries}
     existing = set(children)
     replaced = {key for key in existing & desired.keys() if targets[key] != desired[key]}
@@ -65,6 +90,7 @@ class DirectoryTreeModel(QStandardItemModel):
         self.folder_icon = folder_icon
         self.nodes = {"": DirectoryNode("", self.invisibleRootItem())}
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="folder-tree")
+        self.job = Job("Folder tree", 10, self)
         self.queue = deque()
         self.queued = set()
         self.dirty = set()
@@ -135,6 +161,7 @@ class DirectoryTreeModel(QStandardItemModel):
             return
         if key == self.active_key:
             self.dirty.add(key)
+            self.job.pending = len(self.queue) + len(self.dirty)
             return
         if key not in self.queued:
             if priority:
@@ -147,8 +174,34 @@ class DirectoryTreeModel(QStandardItemModel):
             self.queue.appendleft(key)
         self.dispatch()
 
+    def pause(self):
+        self.job.paused = not self.job.paused
+        logger.info("Folder tree · %s", "Paused" if self.job.paused else "Resumed")
+        self.dispatch()
+
+    def can_stop(self):
+        return not self.applying and self.active_key != ""
+
+    def clear(self):
+        self.end_queue("Clearing")
+
+    def stop(self):
+        self.end_queue("Stopping")
+
+    def end_queue(self, state):
+        self.queue.clear()
+        self.queued.clear()
+        self.dirty.clear()
+        self.target_chain.clear()
+        self.job.paused = False
+        self.job.ending = state
+        self.job.pending = 0
+        if self.active_key is None:
+            self.job.finish("Stopped" if state == "Stopping" else "Cleared")
+
     def dispatch(self):
-        if self.active_key is None and self.queue:
+        self.job.pending = len(self.queue) + len(self.dirty)
+        if self.active_key is None and self.queue and not self.job.paused:
             self.active_key = self.queue.popleft()
             self.queued.remove(self.active_key)
             node = self.nodes[self.active_key]
@@ -157,8 +210,13 @@ class DirectoryTreeModel(QStandardItemModel):
                 self.watcher.addPath(path)
             if path:
                 self.watched_nodes.setdefault(path_key(path), set()).add(self.active_key)
-            self.future = self.executor.submit(directory_changes, path,
-                                               tuple(node.children), node.path, node.targets.copy())
+            if not self.job.active:
+                self.job.begin("Scanning tree", node.path or "Drives")
+            self.job.pending = len(self.queue)
+            self.job.path = node.path or "Drives"
+            self.job.report("Scanning tree entries", 0)
+            self.future = self.job.submit(self.executor, directory_changes, path,
+                                          tuple(node.children), node.path, node.targets.copy())
             self.poll_timer.start()
 
     def poll(self):
@@ -168,7 +226,20 @@ class DirectoryTreeModel(QStandardItemModel):
         self.future = None
         self.poll_timer.stop()
         self.removals, self.additions = future.result()
+        if self.job.ending == "Stopping":
+            key = self.active_key
+            self.active_key = None
+            self.job.finish("Stopped")
+            if key in self.dirty:
+                self.dirty.remove(key)
+                self.request_scan(self.nodes[key].path)
+            self.continue_reveal()
+            self.dispatch()
+            return
+        self.changes = len(self.removals) + len(self.additions)
+        self.job.report("Updating tree", 0, self.changes)
         self.applying = True
+        self.job.changed.emit()
         self.batch_timer.start(0)
 
     def apply_batch(self):
@@ -205,6 +276,7 @@ class DirectoryTreeModel(QStandardItemModel):
         else:
             for position, item in additions:
                 node.item.insertRow(position, item)
+        self.job.report("Updating tree", self.changes - len(self.removals) - len(self.additions), self.changes)
         self.peak_batch = max(self.peak_batch, work)
         if self.removals or self.additions:
             self.batch_timer.start(0)
@@ -213,12 +285,22 @@ class DirectoryTreeModel(QStandardItemModel):
         self.applying = False
         completed_key = self.active_key
         self.active_key = None
+        self.job.completed_branches += 1
+        logger.info("Tree branch applied · %s", node.path or "Drives")
+        if self.job.ending == "Clearing":
+            self.job.finish("Cleared")
         self.directoryLoaded.emit(node.path)
         if completed_key in self.dirty:
             self.dirty.remove(completed_key)
             self.request_scan(node.path)
         self.continue_reveal()
         self.dispatch()
+        if self.active_key is None:
+            if self.queue:
+                self.job.path = self.nodes[self.queue[0]].path
+                self.job.report("Waiting for tree scan")
+            else:
+                self.job.finish()
 
     def remove_node_records(self, key):
         node = self.nodes.pop(key)

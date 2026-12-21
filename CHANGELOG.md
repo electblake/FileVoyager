@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added an Activity panel with separate progress rows for folder navigation, scanning, sorting, video durations and file actions.
+- Added Pause, Resume, Stop and Clear controls for folder tree scans.
+- Added a live application log with Follow, Copy logs and Clear logs.
+
+### Changed
+
+- Kept the status bar visible across views and showed operation progress before restoring item and selection counts.
+
 ## [0.8.1] - 2026-12-21
 
 ### Fixed

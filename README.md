@@ -16,6 +16,14 @@ To add **Open in FileVoyager** to the right-click menu for folders, folder backg
 
 FileVoyager starts with **modern_dark** when you have no saved theme. To use the logo’s gunmetal, silver, cyan, and red palette, choose **View → Theme…**, select **Voyager**, and click **Apply**. FileVoyager remembers your choice across restarts. Updates keep your existing theme, including **github_light**.
 
+## Track work in progress
+
+Choose **View → Activity** to open the bottom panel. FileVoyager remembers whether it was open. Folder navigation, file lists, video durations and the folder tree have separate progress rows. The status bar stays visible when Activity is closed and returns to item and selection counts after operations finish.
+
+On the folder tree row, **Pause** lets the current branch finish and holds the remaining branches. **Resume** continues scanning. **Clear** removes waiting branches and lets the current scan finish. **Stop** cancels the scan and removes waiting branches. Stop is unavailable while applying changes. File list and navigation rows report progress only.
+
+**Follow** scrolls to new messages. Turn it off to read earlier entries. **Copy logs** copies the retained session log, up to 2,000 lines. **Clear logs** clears the panel without changing running work or the log file.
+
 ## Browse and preview
 
 - **Switch views.** Use the view and thumbnail size menus above the file list. Choose **Details** for a table, **Grid** for aligned rows, or **Masonry** for columns that follow the proportions of photos and video thumbnails. FileVoyager remembers the view and thumbnail size for each folder.

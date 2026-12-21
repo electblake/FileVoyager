@@ -1,3 +1,4 @@
+import logging
 import sys
 from pathlib import Path
 
@@ -19,7 +20,7 @@ def install():
     for root, target in CONTEXTS:
         menu_key = rf"{root}\{APP_NAME}"
         command = f'"{launcher}" "{target}"'
-        print(f"File Explorer command ({root}): {command}")
+        logging.getLogger(__name__).info("File Explorer command (%s): %s", root, command)
         with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, menu_key, 0, winreg.KEY_SET_VALUE) as key:
             winreg.SetValueEx(key, "", 0, winreg.REG_SZ, f"Open in {APP_NAME}")
             winreg.SetValueEx(key, "Icon", 0, winreg.REG_SZ, icon)
@@ -27,9 +28,10 @@ def install():
             winreg.HKEY_CURRENT_USER, menu_key + r"\command", 0, winreg.KEY_SET_VALUE,
         ) as key:
             winreg.SetValueEx(key, "", 0, winreg.REG_SZ, command)
-    print(f"[OK] Installed {len(CONTEXTS)} File Explorer context menu entries.")
+    logging.getLogger(__name__).info("[OK] Installed %d File Explorer context menu entries.", len(CONTEXTS))
     return 0
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
     sys.exit(install())

@@ -13,6 +13,7 @@ from threading import Event
 from PySide6.QtCore import (
     QAbstractItemModel, QCollator, QDateTime, QFileSystemWatcher, QModelIndex, QTimer, Qt, Signal,
 )
+from filevoyager.activity import Job, current_job
 from filevoyager.media_runtime import FFMPEG_BIN
 from filevoyager.windows_shortcuts import folder_shortcut_targets
 
@@ -61,6 +62,12 @@ def length_snapshot(previous, descending, cancelled):
     collator.setNumericMode(True)
     collator.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
     keys = {}
+    job = current_job.get()
+    suffixes = tuple(VIDEO_SUFFIXES)
+    total = sum(not r.directory and r.name.lower().endswith(suffixes) for r in previous)
+    done = 0
+    if job:
+        job.report("Reading video durations", done, total)
     for record in previous:
         if cancelled.is_set():
             return
@@ -72,18 +79,27 @@ def length_snapshot(previous, descending, cancelled):
             keys[record] = (2, 1, name)  # All stills share the single-frame rank.
         elif suffix in VIDEO_SUFFIXES:
             keys[record] = (3, video_duration(record), name)
+            done += 1
+            if job:
+                job.report("Reading video durations", done, total)
         else:
             keys[record] = (1, name)
+    if job:
+        job.report("Sorting by length")
     records = tuple(sorted(previous, key=keys.__getitem__, reverse=descending))
     return records, deque(), deque(), deque(), records != previous
 
 
 def directory_snapshot(path, previous, column, descending, scan):
+    job = current_job.get()
     records = []
     if scan:
         shortcuts = []
         with os.scandir(path) as entries:
-            for entry in entries:
+            scanned = 0
+            for scanned, entry in enumerate(entries, 1):
+                if job and (scanned == 1 or scanned % 64 == 0):
+                    job.report("Scanning entries", scanned)
                 metadata = entry.stat(follow_symlinks=False)
                 if metadata.st_file_attributes & stat.FILE_ATTRIBUTE_HIDDEN:
                     continue
@@ -96,7 +112,18 @@ def directory_snapshot(path, previous, column, descending, scan):
                                           modified,
                                           "Folder" if directory else f"{suffix} file" if suffix else "File",
                                           QDateTime.fromMSecsSinceEpoch(modified).toString("yyyy-MM-dd HH:mm")))
-        targets = folder_shortcut_targets(records[row].path for row in shortcuts)
+        if job:
+            job.report("Scanning entries", scanned)
+
+        def shortcut_paths():
+            for done, row in enumerate(shortcuts):
+                if job:
+                    job.report("Resolving shortcuts", done, len(shortcuts))
+                yield records[row].path
+
+        targets = folder_shortcut_targets(shortcut_paths())
+        if job and shortcuts:
+            job.report("Resolving shortcuts", len(shortcuts), len(shortcuts))
         for row in shortcuts:
             record = records[row]
             target = targets[record.path]
@@ -104,6 +131,8 @@ def directory_snapshot(path, previous, column, descending, scan):
                                    kind="Folder shortcut" if target else "Shortcut")
     else:
         records = list(previous)
+    if job:
+        job.report("Sorting entries")
     collator = QCollator()
     collator.setNumericMode(True)
     collator.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
@@ -165,6 +194,9 @@ class FileModel(QAbstractItemModel):
         self.editable_flags = self.item_flags | Qt.ItemFlag.ItemIsEditable
         self.column, self.order = 0, Qt.SortOrder.AscendingOrder
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="file-list")
+        self.list_job = Job("File list", 40)
+        self.length_job = Job("Video durations", 40)
+        self.job = self.list_job
         self.pending = OrderedDict()
         self.future = None
         self.length_cancel = None
@@ -278,6 +310,8 @@ class FileModel(QAbstractItemModel):
             self.endInsertRows()
         root = self.by_path[key]
         self.cancel_lengths()
+        if self.current is not root:
+            self.job.finish("Superseded")
         self.current = root
         self.recent[key] = root
         self.recent.move_to_end(key)
@@ -327,10 +361,16 @@ class FileModel(QAbstractItemModel):
         descending = self.order == Qt.SortOrder.DescendingOrder
         if self.column == LENGTH_SORT and not scan and root is self.current:
             self.length_cancel = Event()
-            self.future = self.executor.submit(length_snapshot, root.records, descending, self.length_cancel)
+            self.job = self.length_job
+            self.job.begin("Reading video durations", root.path)
+            self.future = self.job.submit(self.executor, length_snapshot, root.records, descending, self.length_cancel)
         else:
-            self.future = self.executor.submit(directory_snapshot, root.path, root.records,
-                                               self.column, descending, scan)
+            self.job = self.list_job
+            self.job.priority = 40 if root is self.current else 5
+            stage = "Refreshing folder" if root.loaded else "Opening folder"
+            self.job.begin(stage if scan else "Sorting entries", root.path)
+            self.future = self.job.submit(self.executor, directory_snapshot, root.path, root.records,
+                                        self.column, descending, scan)
         self.timer.start()
 
     def poll(self):
@@ -344,14 +384,18 @@ class FileModel(QAbstractItemModel):
         cancelled = self.length_cancel
         self.length_cancel = None
         if revision != root.revision or (cancelled is not None and cancelled.is_set()):
+            self.job.finish("Superseded")
             self.dispatch()
             return
+        self.change_count = sum(map(len, result[1:4]))
+        self.job.report("Applying changes", 0, self.change_count)
         self.applying = root, result
         self.batch_timer.start(0)
 
     def apply_batch(self):
         root, (records, removed, added, changed, reordered) = self.applying
         if path_key(root.path) not in self.recent:
+            self.job.finish("Superseded")
             self.applying = None
             self.dispatch()
             return
@@ -385,6 +429,8 @@ class FileModel(QAbstractItemModel):
             node.record = record
             self.dataChanged.emit(self.createIndex(node.row, 0, node), self.createIndex(node.row, 3, node))
             work += 1
+        remaining = len(removed) + len(added) + len(changed)
+        self.job.report("Applying changes", self.change_count - remaining, self.change_count)
         self.peak_batch = max(self.peak_batch, work)
         if removed or added or changed:
             self.batch_timer.start(0)
@@ -399,6 +445,7 @@ class FileModel(QAbstractItemModel):
                                                                   index.internalPointer()) for index in old])
             self.layoutChanged.emit()
         root.records = records
+        self.job.finish()
         root.loaded = True
         self.applying = None
         if root.path not in self.watcher.directories():
@@ -427,6 +474,7 @@ class FileModel(QAbstractItemModel):
             self.pending.pop(root, None)
             if self.applying is not None and self.applying[0] is root:
                 self.batch_timer.stop()
+                self.job.finish("Superseded")
                 self.applying = None
             if root.children:
                 self.beginRemoveRows(self.root_index(root), 0, len(root.children) - 1)
@@ -454,6 +502,7 @@ class FileModel(QAbstractItemModel):
             root = node.parent
             if self.applying is not None and self.applying[0] is root:
                 self.batch_timer.stop()
+                self.job.finish("Superseded")
                 self.applying = None
             del root.lookup[path_key(node.path)]
             node.path = str(destination)
