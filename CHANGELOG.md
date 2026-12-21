@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added ascending and descending grid sorting by name, size, type, and date modified. Selected files stay selected when the order changes.
+- Added Portrait and Landscape image filters to the grid. Landscape includes square images.
+
+### Fixed
+
+- Fixed newly added files disappearing when the sort order changed during a folder refresh.
+
 ## [0.5.0] - 2026-12-20
 
 ### Added

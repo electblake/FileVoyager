@@ -213,6 +213,7 @@ class ExplorerWindow(QMainWindow):
         help_menu.addAction("Install in File Explorer", self.show_explorer_install)
         help_menu.addAction("Reset remembered options", lambda: self.preferences.settings.remove("remembered"))
         self.build_toolbar()
+        self.build_grid_controls(browser_layout)
         self.build_actions_toolbar(browser_layout)
         self.file_clipboard = FileClipboard(self)
         self.details.setItemDelegate(CutItemDelegate(self.details))
@@ -253,8 +254,10 @@ class ExplorerWindow(QMainWindow):
         self.status = QLabel()
         self.statusBar().addWidget(self.status, 1)
         self.selection.selectionChanged.connect(self.update_status)
-        self.files.rowsInserted.connect(self.update_status)
-        self.files.rowsRemoved.connect(self.update_status)
+        self.model.rowsInserted.connect(self.update_status)
+        self.model.rowsRemoved.connect(self.update_status)
+        self.model.orientationChanged.connect(self.thumbnails.invalidate)
+        self.model.orientationChanged.connect(self.update_status)
         self.files.directoryLoaded.connect(self.directory_loaded)
         self.restore_app_state()
         history_position = None
@@ -278,6 +281,7 @@ class ExplorerWindow(QMainWindow):
             header = self.details.horizontalHeader()
             header.restoreState(settings.value("details/header"))
             self.details.sortByColumn(header.sortIndicatorSection(), header.sortIndicatorOrder())
+            self.sync_sort_controls(header.sortIndicatorSection(), header.sortIndicatorOrder())
         if settings.contains("similarity/eps"):
             self.similarity_dock.eps.setValue(settings.value("similarity/eps", type=float))
         if settings.contains("similarity/min_samples"):
@@ -388,6 +392,47 @@ class ExplorerWindow(QMainWindow):
     def focus_address(self):
         self.address.setFocus()
         self.address.selectAll()
+
+    def build_grid_controls(self, layout):
+        sort = QToolBar()
+        sort.addWidget(QLabel("Sort by "))
+        self.sort_property = QComboBox()
+        self.sort_property.setPlaceholderText("Similarity")
+        self.sort_property.addItems(["Name", "Size", "Type", "Date modified"])
+        self.sort_property.setCurrentIndex(0)
+        sort.addWidget(self.sort_property)
+        self.sort_direction = QComboBox()
+        self.sort_direction.addItem("Ascending", Qt.SortOrder.AscendingOrder)
+        self.sort_direction.addItem("Descending", Qt.SortOrder.DescendingOrder)
+        sort.addWidget(self.sort_direction)
+        self.sort_property.currentIndexChanged.connect(self.sort_grid)
+        self.sort_direction.currentIndexChanged.connect(self.sort_grid)
+        self.details.horizontalHeader().sortIndicatorChanged.connect(self.sync_sort_controls)
+
+        filter_bar = QToolBar()
+        filter_bar.addWidget(QLabel("Orientation "))
+        self.orientation = QComboBox()
+        self.orientation.addItems(["Any Orientation", "Portrait", "Landscape"])
+        self.orientation.currentIndexChanged.connect(self.filter_grid)
+        filter_bar.addWidget(self.orientation)
+        controls = GridActions(sort, filter_bar)
+        layout.insertWidget(0, controls)
+        controls.hide()
+        self.views.currentChanged.connect(lambda: controls.setVisible(self.views.currentWidget() is self.grid))
+
+    def sort_grid(self):
+        self.sort_direction.setEnabled(True)
+        self.details.sortByColumn(self.sort_property.currentIndex(), self.sort_direction.currentData())
+
+    def sync_sort_controls(self, column, order):
+        self.sort_direction.setEnabled(True)
+        with QSignalBlocker(self.sort_property), QSignalBlocker(self.sort_direction):
+            self.sort_property.setCurrentIndex(column)
+            self.sort_direction.setCurrentIndex(self.sort_direction.findData(order))
+
+    def filter_grid(self, index):
+        self.model.set_orientation(self.orientation.currentText() if index else "")
+        self.update_status()
 
     def build_actions_toolbar(self, layout):
         self.folder_selections = {}
@@ -698,6 +743,7 @@ class ExplorerWindow(QMainWindow):
         self.file_clipboard.update()
         if self.model.ranks is not None:
             self.clear_image_order()
+        self.orientation.setCurrentIndex(0)
         self.save_folder_selection()
         self.similarity_dock.set_folder(path)
         self.folder_state = self.preferences.load(path, media_folder)
@@ -751,6 +797,8 @@ class ExplorerWindow(QMainWindow):
     def switch_view(self, view):
         self.pack_anchor = None
         self.capture_scroll()
+        if view is self.details:
+            self.orientation.setCurrentIndex(0)
         self.folder_state["view"] = "grid" if view is self.grid else "details"
         self.pending_restore = True
         self.thumbnails.set_enabled(False)
@@ -832,7 +880,10 @@ class ExplorerWindow(QMainWindow):
         self.select_all_action.setEnabled(loaded and selected < count)
         self.select_none_action.setEnabled(selected > 0)
         self.invert_action.setEnabled(loaded and count > 0)
-        self.status.setText(f"{count:,} items   ·   {selected:,} selected")
+        if self.model.requested_orientation != self.model.orientation:
+            self.status.setText("Reading image dimensions…")
+        else:
+            self.status.setText(f"{count:,} items   ·   {selected:,} selected")
 
     def update_preview_selection(self, *args):
         if self.action_future is not None:
@@ -863,6 +914,9 @@ class ExplorerWindow(QMainWindow):
     def apply_image_order(self, result):
         self.thumbnails.set_enabled(False)
         self.model.set_image_order(result.paths[index] for index in result.order)
+        with QSignalBlocker(self.sort_property):
+            self.sort_property.setCurrentIndex(-1)
+        self.sort_direction.setEnabled(False)
         self.thumbnails.set_enabled(self.views.currentWidget() is self.grid)
         self.thumbnails.schedule()
 
@@ -870,6 +924,7 @@ class ExplorerWindow(QMainWindow):
         self.model.sort(0, Qt.SortOrder.AscendingOrder)
         with QSignalBlocker(self.details.horizontalHeader()):
             self.details.horizontalHeader().setSortIndicator(0, Qt.SortOrder.AscendingOrder)
+        self.sync_sort_controls(0, Qt.SortOrder.AscendingOrder)
 
     def closeEvent(self, event):
         if self.action_future is not None:
@@ -899,5 +954,6 @@ class ExplorerWindow(QMainWindow):
             self.navigation_future.result()
         self.folders.close()
         self.thumbnails.close()
+        self.model.close()
         self.files.close()
         super().closeEvent(event)

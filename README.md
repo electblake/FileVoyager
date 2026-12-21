@@ -15,6 +15,8 @@ To add **Open in FileVoyager** to the right-click menu for folders, folder backg
 ## Browse and preview
 
 - **Switch views.** Choose **Grid** for small, medium, or large thumbnails. Choose **Details** to sort by a column. FileVoyager remembers your view and thumbnail size for each folder.
+- **Sort the grid.** Choose **Name**, **Size**, **Type**, or **Date modified** and switch between **Ascending** and **Descending**. Selected files stay selected.
+- **Filter images.** Choose **Portrait** for taller images or **Landscape** for wider and square images. **Any Orientation** shows all files and folders. Opening a folder or switching to Details clears the filter.
 - **Preview media.** Select an image or video to see its thumbnail and properties in **Preview Detail**. Use **Play** to watch a video or drag the slider to skip ahead. **Ctrl+Shift+P** shows or hides the panel.
 - **Find similar shots.** Select a photo or video and choose **Sort by selected media** in **Media similarity** to bring visually similar files to the top.
 
@@ -24,7 +26,7 @@ Thumbnails depend on Windows support for each file type. If Windows can’t gene
 
 Turn on **Select** to toggle items with a click. FileVoyager remembers each folder’s selection separately until you close the window. Return to a folder to continue editing its selection.
 
-**Select All**, **Select None**, and **Invert Selection** affect the entire current folder, including items outside the visible area. File actions apply only to the current folder’s selection.
+**Select All**, **Select None**, and **Invert Selection** affect all items in the current view, including those scrolled out of sight. Filtered-out items are excluded. File actions apply only to the current folder’s selection.
 
 ## Pack files into a folder
 

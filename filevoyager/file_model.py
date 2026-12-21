@@ -95,6 +95,7 @@ class FileNode:
 
 class FileModel(QAbstractItemModel):
     directoryLoaded = Signal(str)
+    directoryScanned = Signal(str)
     fileRenamed = Signal(str, str, str)
     folderMergeRequested = Signal(str, str)
 
@@ -246,7 +247,9 @@ class FileModel(QAbstractItemModel):
         return self.root_index(root)
 
     def request(self, root, scan):
-        root.revision += 1
+        # A queued sort must use the scan in progress, not the previous snapshot.
+        if scan or self.future is None or self.active[0] is not root or not self.scanning:
+            root.revision += 1
         self.pending[root] = scan or self.pending.get(root, False)
         self.dispatch()
 
@@ -256,6 +259,7 @@ class FileModel(QAbstractItemModel):
         root = self.current if self.current in self.pending else next(iter(self.pending))
         scan = self.pending.pop(root)
         self.active = root, root.revision
+        self.scanning = scan
         self.future = self.executor.submit(directory_snapshot, root.path, root.records,
                                            self.column, self.order == Qt.SortOrder.DescendingOrder, scan)
         self.timer.start()
@@ -328,6 +332,8 @@ class FileModel(QAbstractItemModel):
         self.applying = None
         if root.path not in self.watcher.directories():
             self.watcher.addPath(root.path)
+        if self.scanning:
+            self.directoryScanned.emit(root.path)
         self.directoryLoaded.emit(root.path)
         self.dispatch()
 
