@@ -454,7 +454,9 @@ class ExplorerWindow(QMainWindow):
         self.orientation.currentIndexChanged.connect(self.filter_grid)
         self.detection = QComboBox()
         self.detection.setAccessibleName("Detection")
-        self.detection.addItems(["All Detections", "With Faces"])
+        self.detection.addItem("All Detections")
+        self.detection.addItem("Faces", True)
+        self.detection.addItem("Without Faces", False)
         self.size_filter = SizeFilter()
         self.size_filter.changed.connect(self.model.set_size_ranges)
 

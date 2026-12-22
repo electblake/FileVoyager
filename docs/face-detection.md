@@ -1,6 +1,6 @@
 # Face detection
 
-View → Enable face detection starts a local scan. The app remembers this setting and starts with All Detections on each launch. With Faces includes only confirmed matches. Files with pending or failed analyses have no cached classification. Videos use the Windows Shell representative thumbnail. The detector never seeks through a video.
+View → Enable face detection starts a local scan. The app remembers this setting and starts with All Detections on each launch. Faces shows thumbnails with a detected face. Without Faces shows only analyzed thumbnails where no face was detected. Files with pending or failed analyses have no cached classification. Videos use the Windows Shell representative thumbnail. The detector never seeks through a video.
 
 The worker reuses cached thumbnail pixels or requests a 192-pixel Shell thumbnail. A session LRU holds up to 65,536 results keyed by the immutable file record including path, modification time and size. Refresh (F5) rescans metadata after in-place edits that Windows doesn't announce. Replacements with identical metadata can retain a result until restart.
 

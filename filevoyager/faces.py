@@ -30,7 +30,7 @@ def inventory(records, filters, cache, cancelled):
             if record in cache:
                 known[record] = cache[record]
                 cache.move_to_end(record)
-    return total, known, {r for r, found in known.items() if found}
+    return total, known
 
 
 class Analyzer:
@@ -79,14 +79,14 @@ class FaceDetection(QObject):
         else:
             w.detection.setCurrentIndex(0)
             self.stop()
-            w.model.faces.clear()
+            w.model.detections.clear()
             self.visible = iter(())
 
     def apply(self):
         w = self.window
-        if self.ready and w.detection.currentIndex() and not w.model.faces_only:
+        if self.ready and w.detection.currentData() is not None and w.model.face_filter is None:
             self.capture_visible()
-        w.model.set_detection(bool(w.detection.currentIndex()), w.model.faces)
+        w.model.set_detection(w.detection.currentData(), w.model.detections)
         w.thumbnails.schedule()
         w.update_status()
 
@@ -99,7 +99,7 @@ class FaceDetection(QObject):
         self.visible = iter(())
         self.viewport_changed = False
         if self.enabled:
-            self.window.model.set_detection(bool(self.window.detection.currentIndex()), set())
+            self.window.model.set_detection(self.window.detection.currentData(), {})
             self.refresh()
 
     def scanned(self, path):
@@ -117,7 +117,7 @@ class FaceDetection(QObject):
     def scroll(self):
         if self.enabled:
             self.resume_at = monotonic() + 0.18
-            if not self.window.model.faces_only:
+            if self.window.model.face_filter is None:
                 self.viewport_changed = True
 
     def pause(self):
@@ -150,7 +150,7 @@ class FaceDetection(QObject):
         self.timer.stop()
         if self.job:
             if self.outcome in ("Stopped", "Cleared") and self.total is not None and self.dirty:
-                if self.window.model.faces_only:
+                if self.window.model.face_filter is not None:
                     self.apply()
             self.job.ending = ""
             self.job.finish(self.outcome)
@@ -227,22 +227,21 @@ class FaceDetection(QObject):
     def collect(self, result):
         w = self.window
         if self.total is None:
-            self.total, self.known, matches = result
+            self.total, self.known = result
             self.cached = len(self.known)
-            w.model.set_detection(bool(w.detection.currentIndex()), matches)
+            w.model.set_detection(w.detection.currentData(), self.known)
             self.publish_at = monotonic()
             self.dirty = False
         else:
             self.known[self.record] = self.cache[self.record] = result
             if len(self.cache) > 65536:
                 self.cache.popitem(last=False)
-            if result:
-                w.model.faces.add(self.record)
+            if result is w.model.face_filter:
                 self.dirty = True
         self.job.report("Analyzed", len(self.known) - self.cached, self.total - self.cached)
         done = len(self.known) == self.total or self.outcome == "Cleared"
         if self.dirty and (done or monotonic() >= self.publish_at):
-            if w.model.faces_only:
+            if w.model.face_filter is not None:
                 self.apply()
             self.publish_at = monotonic() + 0.2
             self.dirty = False
@@ -270,7 +269,7 @@ class FaceDetection(QObject):
         if self.requested:
             self.start()
         elif self.paused:
-            if self.dirty and w.model.faces_only:
+            if self.dirty and w.model.face_filter is not None:
                 self.apply()
                 self.dirty = False
             self.timer.stop()

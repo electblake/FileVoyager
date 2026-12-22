@@ -65,8 +65,14 @@ class DetectionTests(QtCase):
         self.wait_for(lambda: len(f.cache) == 6)
         self.assertEqual(f.analyzer.detector.session.get_providers(), ["CPUExecutionProvider"])
         self.assertEqual(rows(), 4)
-        self.assertEqual({r.name for r in w.model.faces}, {"pair.mp4", "one.mp4", "one.png", "pair.png"})
+        self.assertEqual({r.name for r, found in w.model.detections.items() if found}, {"pair.mp4", "one.mp4", "one.png", "pair.png"})
         self.assertEqual(len(list(w.model.tile_ratios(w.details.rootIndex()))), 4)
+        self.assertEqual(w.detection.currentText(), "Faces")
+        w.detection.setCurrentText("Without Faces")
+        self.assertEqual(rows(), 2)
+        self.assertEqual({w.model.index(i, 0, w.details.rootIndex()).data() for i in range(rows())},
+                         {"zero.mp4", "zero.png"})
+        self.assertEqual(len(list(w.model.tile_ratios(w.details.rootIndex()))), 2)
         w.detection.setCurrentIndex(0)
         self.assertEqual(rows(), 7)
         w.detection.setCurrentIndex(1)
@@ -78,6 +84,8 @@ class DetectionTests(QtCase):
         w.enable_faces.trigger()
         self.wait_for(lambda: not f.timer.isActive())
         self.assertEqual(f.cached, 6)
+        w.detection.setCurrentText("Without Faces")
+        self.assertEqual(rows(), 2)
         self.assertIsNone(f.analyzer.detector)
         w.close()
         reopened = self.open()
@@ -89,6 +97,26 @@ class DetectionTests(QtCase):
         disabled = self.open()
         self.assertFalse(disabled.enable_faces.isChecked())
         self.assertIsNone(disabled.faces.executor)
+
+    def test_without_faces_updates_while_scanning(self):
+        for i in range(12):
+            (self.folder / f"{i}.png").touch()
+        (self.folder / "note.txt").touch()
+        w = self.open()
+        rows = lambda: w.model.rowCount(w.details.rootIndex())
+        with patch("filevoyager.retinaface.FaceDetector") as factory:
+            factory.return_value.return_value = False
+            w.enable_faces.trigger()
+            w.detection.setCurrentText("Without Faces")
+            self.assertEqual(rows(), 0)
+            self.wait_for(lambda: 0 < rows() < 12)
+            w.detection.setCurrentText("Faces")
+            self.assertEqual(rows(), 0)
+            w.detection.setCurrentText("Without Faces")
+            self.wait_for(lambda: rows() == 12)
+            self.assertEqual(factory.return_value.call_count, 12)
+            w.enable_faces.trigger()
+            self.assertEqual(rows(), 13)
 
     def test_disable_navigation_and_late_result(self):
         other = self.folder / "next"
@@ -110,6 +138,8 @@ class DetectionTests(QtCase):
         w.enable_faces.trigger()
         w.detection.setCurrentIndex(1)
         self.wait_for(started.is_set)
+        w.detection.setCurrentText("Without Faces")
+        self.assertEqual(w.model.rowCount(w.details.rootIndex()), 0)
         old = f.job
         self.assertIn("1 active · 24 pending", old.display()[0])
         with self.assertLogs("filevoyager") as log:
@@ -133,7 +163,7 @@ class DetectionTests(QtCase):
         release.set()
         self.wait_for(lambda: len(f.cache) == 1)
         self.assertEqual(len(calls), 3)
-        self.assertFalse(w.model.faces)
+        self.assertFalse(any(w.model.detections.values()))
         self.assertEqual(next(iter(f.cache)).name, "zero.mp4")
 
     def test_visible_priority_pause_scroll_and_offscreen(self):
@@ -229,7 +259,7 @@ class DetectionTests(QtCase):
         w.detection.setCurrentIndex(1)
         self.wait_for(lambda: len(w.faces.cache) == 1)
         self.assertEqual(w.model.rowCount(w.grid.rootIndex()), 1)
-        self.assertEqual(next(iter(w.model.faces)).name, "one.png")
+        self.assertEqual(next(iter(w.model.detections)).name, "one.png")
         w.enable_faces.trigger()
         self.assertEqual(w.orientation.currentText(), "Portrait")
         self.assertEqual(w.model.rowCount(w.grid.rootIndex()), 1)

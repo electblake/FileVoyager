@@ -79,8 +79,8 @@ class ThumbnailModel(QSortFilterProxyModel):
         source.modelAboutToBeReset.connect(self.clear_order_keys)
         source.dataChanged.connect(self.clear_order_keys)
         self.size_ranges = ()
-        self.faces_only = False
-        self.faces = set()
+        self.face_filter = None
+        self.detections = {}
         self.requested_orientation = ""
         self.orientation = ""
         self.ratios = {}
@@ -121,7 +121,7 @@ class ThumbnailModel(QSortFilterProxyModel):
             self.dimensionsChanged.emit()
 
     def tile_ratios(self, root):
-        if self.ranks is None and not self.orientation and not self.size_ranges and not self.faces_only:
+        if self.ranks is None and not self.orientation and not self.size_ranges and self.face_filter is None:
             nodes = self.mapToSource(root).internalPointer().children
         else:
             nodes = (self.mapToSource(self.index(row, 0, root)).internalPointer()
@@ -198,20 +198,20 @@ class ThumbnailModel(QSortFilterProxyModel):
                 self.dimensionsChanged.emit()
 
     def filterAcceptsRow(self, row, parent):
-        if not parent.isValid() or not (self.orientation or self.size_ranges or self.faces_only):
+        if not parent.isValid() or not (self.orientation or self.size_ranges or self.face_filter is not None):
             return True
         record = parent.internalPointer().children[row].record
-        return ((not self.faces_only or record in self.faces)
+        return ((self.face_filter is None or self.detections.get(record) is self.face_filter)
                 and accepts(record, self.size_ranges, self.orientation, self.ratios))
 
-    def set_detection(self, enabled, matches):
-        if enabled or self.faces_only:
-            self.beginFilterChange()
-            self.faces_only = enabled
-            self.faces = matches
-            self.endFilterChange(QSortFilterProxyModel.Direction.Rows)
-        else:
-            self.faces = matches
+    def set_detection(self, face_filter, detections):
+        if face_filter is None and self.face_filter is None:
+            self.detections = detections
+            return
+        self.beginFilterChange()
+        self.face_filter = face_filter
+        self.detections = detections
+        self.endFilterChange(QSortFilterProxyModel.Direction.Rows)
 
     def close(self):
         self.orientation_timer.stop()

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added Without Faces to show only thumbnails where the detector found no face.
+
+### Changed
+
+- Renamed With Faces to Faces in the detection filter.
+
 ## [0.14.0] - 2026-12-22
 
 ### Added
