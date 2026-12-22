@@ -141,7 +141,7 @@ class BrowserTests(QtCase):
                         for action in (w.select_all_action, w.select_none_action, w.invert_action):
                             self.assertTrue(selection.widgetForAction(action).isVisible())
                     top.extend((actions, w.view_mode, w.icon_size))
-                    bottom = [labels[0], w.sort_property, w.sort_direction, w.orientation, w.size_filter]
+                    bottom = [labels[0], w.sort_property, w.sort_direction, w.orientation, w.size_filter, w.detection]
                     for row in (top, bottom):
                         self.assertEqual(row[0].x(), w.views.x())
                         self.assertEqual(row[-1].geometry().right(), w.views.geometry().right())

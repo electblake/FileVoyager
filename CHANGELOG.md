@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Enable face detection from View to scan image and video thumbnails on the CPU. The setting starts off and is remembered between sessions.
+- Choose With Faces in Details, Grid or Masonry to see matches as they arrive. All Detections clears the filter.
+- Track analyzed, cached, active and pending thumbnails in Activity. Pause, resume, stop or clear the scan independently of other work.
+
 ## [0.13.0] - 2026-12-22
 
 ### Added

@@ -15,6 +15,7 @@ dependencies = [
     "platformdirs>=4.14.2",
     "scikit-learn>=1.7",
     "qt-themes==0.4.1",
+    "onnxruntime==1.32.0",
 ]
 
 [project.gui-scripts]
@@ -27,5 +28,5 @@ include = ["filevoyager*"]
 url = "https://pypi.org/simple"
 
 [tool.setuptools.package-data]
-"filevoyager" = ["FileVoyager.ico"]
+"filevoyager" = ["FileVoyager.ico", "retinaface-mobile.onnx", "retinaface-LICENSE.txt"]
 "filevoyager.image_processors" = ["LICENSE", "README.md"]

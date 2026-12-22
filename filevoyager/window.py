@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 from filevoyager.activity import Activity, Job, logger
 from filevoyager.file_model import LENGTH_SORT
 from filevoyager.grid import ThumbnailGrid
+from filevoyager.faces import FaceDetection
 from filevoyager.size_filter import SizeFilter
 from filevoyager.models import FileModel, MEDIA_EXTENSIONS, ThumbnailModel
 from filevoyager.preferences import FolderPreferences
@@ -221,6 +222,9 @@ class ExplorerWindow(QMainWindow):
         self.edit_menu = self.menuBar().addMenu("&Edit")
         view_menu = self.menuBar().addMenu("&View")
         view_menu.addAction("&Theme…", self.show_theme)
+        self.enable_faces = view_menu.addAction("Enable face detection")
+        self.enable_faces.setCheckable(True)
+        self.enable_faces.setChecked(self.preferences.settings.value("detection/enabled", False, type=bool))
         view_menu.addSeparator()
         for dock in (self.preview_dock, self.similarity_dock, self.activity):
             view_menu.addAction(dock.toggleViewAction())
@@ -283,6 +287,7 @@ class ExplorerWindow(QMainWindow):
         self.model.orientationChanged.connect(self.update_status)
         self.files.directoryLoaded.connect(self.directory_loaded)
         self.restore_app_state()
+        self.faces = FaceDetection(self)
         self.preview_dock.suspended = self.preview_dock.isHidden()
         self.statusBar().show()
         history_position = None
@@ -447,13 +452,17 @@ class ExplorerWindow(QMainWindow):
         self.orientation.setEnabled(False)
         self.orientation.addItems(["Any Orientation", "Portrait", "Landscape"])
         self.orientation.currentIndexChanged.connect(self.filter_grid)
+        self.detection = QComboBox()
+        self.detection.setAccessibleName("Detection")
+        self.detection.addItems(["All Detections", "With Faces"])
         self.size_filter = SizeFilter()
         self.size_filter.changed.connect(self.model.set_size_ranges)
 
         selection, actions = self.build_actions_toolbar()
         for index, (left, right) in enumerate((
             ((self.select_mode, selection, actions), (self.view_mode, self.icon_size)),
-            ((QLabel("Sort by"), self.sort_property, self.sort_direction), (self.orientation, self.size_filter)),
+            ((QLabel("Sort by"), self.sort_property, self.sort_direction),
+             (self.orientation, self.size_filter, self.detection)),
         )):
             row = QHBoxLayout()
             row.setSpacing(2 if index == 0 else 4)
@@ -775,6 +784,7 @@ class ExplorerWindow(QMainWindow):
         self.activity.notify("Action complete" if result is None else result, 60, 5)
 
     def navigate(self, path, history_position=None):
+        self.faces.leave()
         self.preview_dock.set_item("")
         self.similarity_dock.set_folder("")
         self.navigation_job.finish("Superseded")
@@ -846,6 +856,7 @@ class ExplorerWindow(QMainWindow):
             self.restore_folder_selection()
         self.show_view(self.folder_state["view"])
         self.orientation.setEnabled(True)
+        self.faces.enter()
         self.sync_tree()
         self.update_navigation_actions()
         self.update_status()
@@ -1056,6 +1067,7 @@ class ExplorerWindow(QMainWindow):
         if self.navigation_future is not None:
             self.navigation_future.result()
         self.folders.close()
+        self.faces.close()
         self.thumbnails.close()
         self.model.close()
         self.files.close()

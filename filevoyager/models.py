@@ -12,6 +12,16 @@ from filevoyager.file_model import FileModel, IMAGE_SUFFIXES, VIDEO_SUFFIXES
 MEDIA_SUFFIXES = IMAGE_SUFFIXES | VIDEO_SUFFIXES
 
 
+def accepts(record, size_ranges, orientation, ratios):
+    if size_ranges and (record.directory or not any(
+            low <= record.size < high for low, high in size_ranges)):
+        return False
+    if not orientation:
+        return True
+    ratio = ratios.get(record)
+    return ratio is not None and (ratio < 1) == (orientation == "Portrait")
+
+
 def read_dimensions(records, cached, cancelled, publish):
     suffixes = tuple(IMAGE_SUFFIXES)
     job = current_job.get()
@@ -69,6 +79,8 @@ class ThumbnailModel(QSortFilterProxyModel):
         source.modelAboutToBeReset.connect(self.clear_order_keys)
         source.dataChanged.connect(self.clear_order_keys)
         self.size_ranges = ()
+        self.faces_only = False
+        self.faces = set()
         self.requested_orientation = ""
         self.orientation = ""
         self.ratios = {}
@@ -109,7 +121,7 @@ class ThumbnailModel(QSortFilterProxyModel):
             self.dimensionsChanged.emit()
 
     def tile_ratios(self, root):
-        if self.ranks is None and not self.orientation and not self.size_ranges:
+        if self.ranks is None and not self.orientation and not self.size_ranges and not self.faces_only:
             nodes = self.mapToSource(root).internalPointer().children
         else:
             nodes = (self.mapToSource(self.index(row, 0, root)).internalPointer()
@@ -186,16 +198,20 @@ class ThumbnailModel(QSortFilterProxyModel):
                 self.dimensionsChanged.emit()
 
     def filterAcceptsRow(self, row, parent):
-        if not parent.isValid() or not (self.orientation or self.size_ranges):
+        if not parent.isValid() or not (self.orientation or self.size_ranges or self.faces_only):
             return True
         record = parent.internalPointer().children[row].record
-        if self.size_ranges and (record.directory or not any(
-                low <= record.size < high for low, high in self.size_ranges)):
-            return False
-        if not self.orientation:
-            return True
-        ratio = self.ratios.get(record)
-        return ratio is not None and (ratio < 1) == (self.orientation == "Portrait")
+        return ((not self.faces_only or record in self.faces)
+                and accepts(record, self.size_ranges, self.orientation, self.ratios))
+
+    def set_detection(self, enabled, matches):
+        if enabled or self.faces_only:
+            self.beginFilterChange()
+            self.faces_only = enabled
+            self.faces = matches
+            self.endFilterChange(QSortFilterProxyModel.Direction.Rows)
+        else:
+            self.faces = matches
 
     def close(self):
         self.orientation_timer.stop()
