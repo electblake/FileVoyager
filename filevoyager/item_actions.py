@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from filevoyager.activity import Job, current_job
+from filevoyager.activity import Job, current_job, logger
 
 
 class TransferJob(Job):
@@ -145,6 +145,13 @@ def transfer_item(source, destination, copy_mode, ask, confirm_folder=True):
     return True
 
 
+def remove_if_empty(folder):
+    with os.scandir(folder) as remaining:
+        empty = next(remaining, None) is None
+    if empty:
+        folder.rmdir()
+
+
 def transfer_contents(source, destination, copy_mode, ask, *, remove_source=False):
     with os.scandir(source) as entries:
         for entry in entries:
@@ -154,10 +161,7 @@ def transfer_contents(source, destination, copy_mode, ask, *, remove_source=Fals
     if not visit(source):
         return False
     if remove_source:
-        with os.scandir(source) as remaining:
-            empty = next(remaining, None) is None
-        if empty:
-            source.rmdir()
+        remove_if_empty(source)
     return True
 
 
@@ -209,6 +213,31 @@ def join_to_folder(paths, destination, copy_mode, ask):
             continue
         if not visit(folder) or not transfer_contents(folder, destination, copy_mode, ask):
             return "Action stopped; remaining items kept in source"
+
+
+def unpack_folders(paths, ask):
+    ask = operation_prompt(ask)
+    sources = set(paths)
+    stopped = "Action stopped; remaining items kept in source"
+    for folder in selected_items(paths, "Folders processed"):
+        if not visit(folder):
+            return stopped
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                target = folder.parent / entry.name
+                # Never merge into the folder being emptied or another pending source.
+                if target in sources:
+                    if not visit(entry.path):
+                        return stopped
+                    logger.info("Unpack · Skipped %s because %s is a selected source", entry.path, target)
+                    record_item(skipped=True)
+                    continue
+                if not transfer_item(Path(entry.path), target, False, ask):
+                    return stopped
+        if not visit(folder):
+            return stopped
+        remove_if_empty(folder)
+        sources.remove(folder)
 
 
 def flatten_contents(folder, destination):

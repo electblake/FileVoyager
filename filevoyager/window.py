@@ -26,6 +26,7 @@ from filevoyager.preview_dock import PreviewDock
 from filevoyager.shortcuts import KeyboardShortcutsDialog, Shortcuts, install_item_shortcuts
 from filevoyager.item_actions import (
     PackSettingsDialog, PackToFolderDialog, TransferJob, flatten_folders, join_to_folder, pack_to_folder,
+    unpack_folders,
 )
 from filevoyager.folder_merge import FolderMerge
 from filevoyager.link_drag import LinkDrag
@@ -49,6 +50,29 @@ def execute_item_action(operation, args, refresh_paths, preview_future):
         preview_future.result()
     result = operation(*args)
     return result, {path for path in refresh_paths if Path(path).is_dir()}
+
+
+class SelectionBar(QToolBar):
+    """Keep all selection commands together while the folder buttons retain their space."""
+
+    def fit_row(self, controls, spacing):
+        self.full_width = sum(widget.sizeHint().width() for widget in controls) + spacing * (len(controls) - 1)
+        self.compact = False
+        self.set_compact(True)
+        self.setMinimumWidth(self.sizeHint().width())
+        self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        self.parentWidget().installEventFilter(self)
+
+    def set_compact(self, compact):
+        if compact != self.compact:
+            self.compact = compact
+            for action, short in zip(self.actions(), ("All", "None", "Invert")):
+                action.setIconText(short if compact else action.text())
+
+    def eventFilter(self, watched, event):
+        if watched is self.parentWidget() and event.type() == QEvent.Type.Resize:
+            self.set_compact(event.size().width() < self.full_width)
+        return super().eventFilter(watched, event)
 
 
 class ExplorerWindow(QMainWindow):
@@ -429,13 +453,15 @@ class ExplorerWindow(QMainWindow):
             ((QLabel("Sort by"), self.sort_property, self.sort_direction), (self.orientation, self.size_filter)),
         )):
             row = QHBoxLayout()
-            row.setSpacing(4)
+            row.setSpacing(2 if index == 0 else 4)
             for control in left:
                 row.addWidget(control, 0, Qt.AlignmentFlag.AlignVCenter)
             row.addStretch()
             for control in right:
                 row.addWidget(control, 0, Qt.AlignmentFlag.AlignVCenter)
             layout.insertLayout(index, row)
+            if index == 0:
+                selection.fit_row(left + right, row.spacing())
         self.select_mode.toggled.connect(selection.setVisible)
         selection.setVisible(self.select_mode.isChecked())
 
@@ -459,10 +485,13 @@ class ExplorerWindow(QMainWindow):
         toolbar = QToolBar("Selected items")
         toolbar.setObjectName("itemActionsToolbar")
         toolbar.setMovable(False)
-        toolbar.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
-        selection = QToolBar("Selection")
+        selection = SelectionBar("Selection")
         selection.setMovable(False)
-        selection.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        # Reserve the buttons' full width instead of sending actions into Qt's overflow menu.
+        for bar in (selection, toolbar):
+            bar.layout().setContentsMargins(0, 0, 0, 0)
+            bar.layout().setSpacing(0)
+            bar.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.select_mode = QCheckBox("Select")
         self.select_mode.setToolTip(
             "On: click to toggle individual selections without holding keys; drag to select. "
@@ -474,9 +503,11 @@ class ExplorerWindow(QMainWindow):
         self.invert_action = selection.addAction("Invert Selection", self.invert_selection)
         self.pack_action = toolbar.addAction("Pack to Folder…", self.show_pack_dialog)
         self.pack_action.setToolTip("Move or copy selected items into a new folder")
+        self.flatten_action = toolbar.addAction("Flatten", self.flatten_selection)
+        self.unpack_action = toolbar.addAction("Unpack", self.unpack_selection)
+        self.unpack_action.setToolTip("Move contents up one level and remove the empty folders")
         self.join_action = toolbar.addAction("Join to Folder…", self.show_join_dialog)
         self.join_action.setToolTip("Move or copy the contents of selected folders into one new folder")
-        self.flatten_action = toolbar.addAction("Flatten", self.flatten_selection)
         self.shortcuts.add("pack", "Pack to Folder", "", self.pack_action)
         self.shortcuts.add("join", "Join to Folder", "", self.join_action)
         self.shortcuts.add("flatten", "Flatten", "", self.flatten_action)
@@ -537,9 +568,11 @@ class ExplorerWindow(QMainWindow):
     def update_item_actions(self, *args):
         available = self.action_future is None and self.selection.hasSelection()
         self.pack_action.setEnabled(available)
-        self.flatten_action.setEnabled(available and all(
-            self.files.isDir(self.model.mapToSource(index)) for index in selected_rows(self.selection)))
-        self.join_action.setEnabled(self.flatten_action.isEnabled())
+        folders = available and all(self.files.is_regular_folder(self.model.mapToSource(index))
+                                    for index in selected_rows(self.selection))
+        self.flatten_action.setEnabled(folders)
+        self.unpack_action.setEnabled(folders)
+        self.join_action.setEnabled(folders)
 
     def selected_item_paths(self):
         return tuple(Path(self.files.filePath(self.model.mapToSource(index)))
@@ -654,6 +687,11 @@ class ExplorerWindow(QMainWindow):
         paths = self.selected_item_paths()
         self.start_item_action(TransferJob("Flatten"), "Flattening selected folders…", flatten_folders,
                                paths, refresh_paths=paths)
+
+    def unpack_selection(self):
+        paths = self.selected_item_paths()
+        self.start_item_action(TransferJob("Unpack"), "Unpacking selected folders…", unpack_folders,
+                               paths, self.folder_merge.ask, refresh_paths=(paths[0].parent, *paths))
 
     def merge_renamed_folder(self, source, destination):
         self.start_item_action(TransferJob("Folder merge"), "Merging folders…", self.folder_merge.merge,

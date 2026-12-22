@@ -154,7 +154,7 @@ class BrowserTests(QtCase):
                                 self.assertGreaterEqual(widget.width(), widget.sizeHint().width())
                     self.assertLess(max(c.geometry().bottom() for c in top), min(c.y() for c in bottom))
                     previous = selection if checked else w.select_mode
-                    self.assertEqual(actions.x(), previous.geometry().right() + 5)
+                    self.assertEqual(actions.x(), previous.geometry().right() + 3)
 
     def test_help_and_quit_menu_lifecycle(self):
         window = self.open_window()

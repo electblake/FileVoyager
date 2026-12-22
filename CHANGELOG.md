@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added Unpack to move files and whole subfolders up one level, with conflict prompts and Stop in Activity. Only empty source folders are removed.
+
+### Fixed
+
+- Kept Pack to Folder and Flatten visible when resizing Details, Grid and Masonry, with Select on or off.
+
 ## [0.11.0] - 2026-12-21
 
 ### Added

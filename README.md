@@ -22,7 +22,7 @@ Choose **View → Activity** to open the bottom panel. FileVoyager remembers whe
 
 On the folder tree row, **Pause** lets the current branch finish and holds the remaining branches. **Resume** continues scanning. **Clear** removes waiting branches and lets the current scan finish. **Stop** cancels the scan and removes waiting branches. Stop is unavailable while applying changes. File list and navigation rows report progress only.
 
-**Copy**, **Move**, **Folder merge**, **Pack to Folder**, **Join to Folder** and **Flatten** each have a row in Activity. The progress bar tracks selected items or source folders when the total is known. The row shows the current path and counts completed and skipped transfers inside folders. A folder moved in one rename counts as one transfer. Pack also shows when it scans for destination suggestions.
+**Copy**, **Move**, **Folder merge**, **Pack to Folder**, **Join to Folder**, **Flatten** and **Unpack** each have a row in Activity. The progress bar tracks selected items or source folders when the total is known. The row shows the current path and counts completed and skipped transfers inside folders. A folder moved in one rename counts as one transfer. Pack also shows when it scans for destination suggestions.
 
 Choose **Stop** to finish the current item and leave the rest at the source. Completed changes stay in place. During a conflict, use the dialog to decide whether to continue. The Activity log keeps the outcome and counts.
 
@@ -54,9 +54,16 @@ Turn on **Select** to show the selection actions and toggle items with a click. 
 
 ## Pack files into a folder
 
-- Turn on **Select** and click the files or folders you want to group.
+- Select files or folders. You can use ordinary selection or turn on **Select**.
 - Choose **Pack to Folder…** and type a new folder name or pick an existing subfolder.
 - FileVoyager moves the items by default. Check **Copy mode** to keep the originals in place, then click **OK**.
+
+## Flatten or unpack folders
+
+Choose folders in Details, Grid or Masonry. The two buttons beside **Pack to Folder…** do different things.
+
+- **Flatten** moves nested files directly into each selected folder and removes emptied subfolders. For example, `Album/Day1/Camera/photo.jpg` becomes `Album/photo.jpg`.
+- **Unpack** moves immediate children up one level. The same photo becomes `Day1/Camera/photo.jpg`. Unpack removes each selected folder only when empty. Skipped items stay in place, including children whose destination is the folder being unpacked or another selected folder still waiting to be unpacked.
 
 ## Resolve file conflicts
 

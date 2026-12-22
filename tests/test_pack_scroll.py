@@ -9,7 +9,7 @@ from filevoyager.window import ExplorerWindow
 
 class PackScrollTests(QtCase):
     def test_pack_preserves_source_view(self):
-        for name in ("details", "grid"):
+        for name in ("details", "grid", "masonry"):
             folder = self.root / name
             folder.mkdir()
             for number in range(800):
@@ -19,8 +19,8 @@ class PackScrollTests(QtCase):
             self.addCleanup(window.close)
             window.show()
             self.wait_for(lambda: window.current_path == str(folder) and not window.pending_restore)
-            view = getattr(window, name)
-            window.switch_view(view)
+            window.view_mode.setCurrentText(name.title())
+            view = window.views.currentWidget()
             self.wait_for(lambda: not window.pending_restore)
             bar = view.verticalScrollBar()
 

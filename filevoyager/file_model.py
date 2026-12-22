@@ -45,6 +45,7 @@ class FileRecord:
     kind: str
     modified_text: str
     folder_target: str = ""
+    directory_link: bool = False
 
 
 def video_duration(record):
@@ -119,7 +120,9 @@ def directory_snapshot(path, previous, column, descending, scan):
                 records.append(FileRecord(entry.path, entry.name, directory, metadata.st_size,
                                           modified,
                                           "Folder" if directory else f"{suffix} file" if suffix else "File",
-                                          QDateTime.fromMSecsSinceEpoch(modified).toString("yyyy-MM-dd HH:mm")))
+                                          QDateTime.fromMSecsSinceEpoch(modified).toString("yyyy-MM-dd HH:mm"),
+                                          directory_link=directory and metadata.st_reparse_tag in (
+                                              stat.IO_REPARSE_TAG_SYMLINK, stat.IO_REPARSE_TAG_MOUNT_POINT)))
         if job:
             job.report("Scanning entries", scanned)
 
@@ -291,6 +294,10 @@ class FileModel(QAbstractItemModel):
     def isDir(self, index):
         node = index.internalPointer()
         return node.record is None or node.record.directory
+
+    def is_regular_folder(self, index):
+        record = index.internalPointer().record
+        return record.directory and not record.directory_link
 
     def navigation_path(self, index):
         record = index.internalPointer().record
