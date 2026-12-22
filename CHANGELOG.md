@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-22
+
 ### Added
 
 - Added Without Faces to show only thumbnails where the detector found no face.
