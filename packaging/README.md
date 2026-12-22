@@ -13,7 +13,7 @@ uv run --locked python -m unittest discover -s tests -v
 uv run python packaging\build.py 'C:\Users\shoji\AppData\Local\Programs\Inno Setup 6\ISCC.exe'
 ```
 
-Supply the actual installed compiler path. `pyproject.toml` supplies the wheel and installer version. `uv.lock` supplies all runtime versions and hashes. `uv export --locked` generates the installer requirements. The bootstrap zipapp contains only the installation script, platformdirs, and its license. Build products are ignored by Git. The output is `dist/installer/FileVoyager-Windows-x64-Setup-0.14.1.exe`.
+Supply the actual installed compiler path. `pyproject.toml` supplies the wheel and installer version. `uv.lock` supplies all runtime versions and hashes. `uv export --locked` generates the installer requirements. The bootstrap zipapp contains only the installation script, platformdirs, and its license. Build products are ignored by Git. The output is `dist/installer/FileVoyager-Windows-x64-Setup-0.15.0.exe`.
 
 ## Installation and updates
 
@@ -137,3 +137,5 @@ Release 0.13.0 adds Similarity and Updates to Activity. All 199 tests passed. Te
 Release 0.14.0 adds optional CPU face detection. All 204 tests passed. All five face detection tests also passed against the packaged wheel. Native Windows checks verified zero, one and paired faces in PNG and MP4 thumbnails across Details, Grid and Masonry. Browsing measurements used two 5,000-image folders with CPU inference on a PC equipped with a discrete GPU. All 40 Python modules, the model, license, icon and bootstrap matched their sources. Inno Setup 6.7.3 compiled the Windows x64 installer with product version 0.14.0. The installer is unsigned. Setup was not run.
 
 Release 0.14.1 adds Without Faces and renames With Faces to Faces. All 205 tests passed. All six detection tests passed against the packaged wheel. Native Windows checks verified all three detection filters on PNG and MP4 thumbnails in Details, Grid and Masonry. All 40 Python modules, the model, license, icon and bootstrap matched their sources. Inno Setup 6.7.3 compiled the Windows x64 installer with product version 0.14.1. The installer is unsigned. Setup was not run.
+
+Release 0.15.0 adds an optional filmstrip scrubber in Preview. All 210 tests passed. Ten Preview and filmstrip tests passed against the packaged wheel. Windows checks covered two-frame and three-second clips, a ten-minute video, seeking, resizing, toggling and cancellation. All 41 Python modules, the icon, model, license and bootstrap matched their sources. Inno Setup 6.7.3 compiled the Windows x64 installer with product version 0.15.0. The installer is unsigned. Setup was not run.
