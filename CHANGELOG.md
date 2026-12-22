@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-22
+
 ### Added
 
 - Enable face detection from View to scan image and video thumbnails on the CPU. The setting starts off and is remembered between sessions.
