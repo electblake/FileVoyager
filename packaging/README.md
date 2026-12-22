@@ -13,7 +13,7 @@ uv run --locked python -m unittest discover -s tests -v
 uv run python packaging\build.py 'C:\Users\shoji\AppData\Local\Programs\Inno Setup 6\ISCC.exe'
 ```
 
-Supply the actual installed compiler path. `pyproject.toml` supplies the wheel and installer version. `uv.lock` supplies all runtime versions and hashes. `uv export --locked` generates the installer requirements. The bootstrap zipapp contains only the installation script, platformdirs, and its license. Build products are ignored by Git. The output is `dist/installer/FileVoyager-Windows-x64-Setup-0.12.0.exe`.
+Supply the actual installed compiler path. `pyproject.toml` supplies the wheel and installer version. `uv.lock` supplies all runtime versions and hashes. `uv export --locked` generates the installer requirements. The bootstrap zipapp contains only the installation script, platformdirs, and its license. Build products are ignored by Git. The output is `dist/installer/FileVoyager-Windows-x64-Setup-0.13.0.exe`.
 
 ## Installation and updates
 
@@ -131,3 +131,5 @@ Release 0.10.1 updates Masonry and the file toolbar. All 181 tests passed. Three
 Release 0.11.0 adds file operation progress and Stop to Activity. All 187 tests passed. The six new transfer tests also passed against the packaged wheel. Native Windows checks verified Pack progress and Stop. An interrupted 2,048-file move between volumes left 150 files at the destination and 1,898 at the source. Moving the remainder reproduced the original files byte for byte. All 38 Python modules, the icon and the bootstrap matched their sources. Inno Setup 6.7.3 compiled the Windows x64 installer with product version 0.11.0. The installer is unsigned. Setup was not run.
 
 Release 0.12.0 adds Unpack and keeps folder actions visible. All 194 tests passed. The seven new folder action tests also passed against the packaged wheel. Native Windows checks covered toolbar visibility at 760, 900 and 1,500 pixels with Select on and off, plus Unpack and Flatten in Masonry. All 38 Python modules, the icon and the bootstrap matched their sources. Inno Setup 6.7.3 compiled the Windows x64 installer with product version 0.12.0. The installer is unsigned. Setup was not run.
+
+Release 0.13.0 adds Similarity and Updates to Activity. All 199 tests passed. Ten analysis and update tests also passed against the packaged wheel. Native Windows checks showed simultaneous thumbnail, analysis and download progress with one release request and one download. The installer handoff test used a marker in place of Setup. All 38 Python modules, the icon and the bootstrap matched their sources. Inno Setup 6.7.3 compiled the Windows x64 installer with product version 0.13.0. The installer is unsigned. Setup was not run.
