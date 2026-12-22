@@ -124,7 +124,7 @@ class BrowserTests(QtCase):
         self.assertEqual([label.text() for label in labels], ["Sort by"])
         self.assertEqual(w.orientation.accessibleName(), "Orientation")
         self.assertEqual(w.size_filter.accessibleName(), "File size")
-        for width in (2200, 1340):
+        for width in (1500, 900):
             w.resize(width, 720)
             w.centralWidget().setSizes([180, width - 180])
             for mode in ("Details", "Grid", "Masonry"):
