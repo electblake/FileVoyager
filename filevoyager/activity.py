@@ -19,6 +19,7 @@ current_job = ContextVar("current_job", default=None)
 class Job(QObject):
     """One queue owner. Workers replace one immutable sample, never enqueue UI events."""
 
+    stop_only = False
     finished = Signal(object, str)
     changed = Signal()
 
@@ -72,7 +73,7 @@ class Job(QObject):
             stage += f" {done:,}"
             if total is not None:
                 stage += f" of {total:,}"
-        if self.controls is not None:
+        if self.controls is not None and (not self.stop_only or self.path or self.ending):
             stage += " · " + self.controls.queue_summary()
         return stage, done, total
 
@@ -102,7 +103,12 @@ class QueueRow(QWidget):
         self.bar = QProgressBar()
         self.bar.setAccessibleName(job.name)
         layout.addWidget(self.bar, 2)
-        if job.controls is not None:
+        if job.stop_only:
+            self.stop = QPushButton("Stop")
+            self.stop.setToolTip("Stop after the current item")
+            self.stop.clicked.connect(lambda: self.invoke("stop"))
+            layout.addWidget(self.stop)
+        elif job.controls is not None:
             self.pause = QPushButton("Pause")
             self.stop = QPushButton("Stop")
             self.clear = QPushButton("Clear")
@@ -121,11 +127,19 @@ class QueueRow(QWidget):
         job = self.job
         stage, done, total = job.display()
         title = f"{job.name} · {stage}"
-        if job.path:
-            title += f" · {job.path}"
+        path = job.path
+        if path:
+            title += " · " + path
+        self.label.setToolTip(title)
+        if job.stop_only and path:
+            # The bar already shows the selection count. Keep nested counts and filename visible.
+            phase = job.sample[0] if total is None and not job.ending else job.ending
+            prefix = f"{job.name} · " + (f"{phase} · " if phase else "") + job.queue_summary() + " · "
+            metrics = self.label.fontMetrics()
+            available = max(0, self.label.width() - metrics.horizontalAdvance(prefix))
+            title = prefix + metrics.elidedText(path, Qt.TextElideMode.ElideMiddle, available)
         self.label.setText(self.label.fontMetrics().elidedText(
             title, Qt.TextElideMode.ElideMiddle, self.label.width()))
-        self.label.setToolTip(title)
         seconds = int(monotonic() - job.started)
         self.elapsed.setText(f"{seconds // 60}:{seconds % 60:02}")
         if total is None:
@@ -134,7 +148,9 @@ class QueueRow(QWidget):
             self.bar.setRange(0, max(total, 1))
             self.bar.setValue(done if total else 1)
             self.bar.setFormat(f"{done:,} / {total:,}  %p%")
-        if job.controls is not None:
+        if job.stop_only:
+            self.stop.setEnabled(job.controls.can_stop())
+        elif job.controls is not None:
             self.pause.setText("Resume" if job.paused else "Pause")
             self.pause.setEnabled(not job.ending)
             self.clear.setEnabled(not job.ending)
@@ -184,6 +200,13 @@ class Activity(QDockWidget):
         self.rows[job] = row
         job.finished.connect(self.completed)
         job.changed.connect(self.refresh)
+
+    def unwatch(self, job):
+        job.finished.disconnect(self.completed)
+        job.changed.disconnect(self.refresh)
+        row = self.rows.pop(job)
+        self.queues.removeWidget(row)
+        row.deleteLater()
 
     def completed(self, job, outcome):
         if outcome != "Superseded" and job.priority < 50:

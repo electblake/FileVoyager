@@ -25,7 +25,7 @@ from filevoyager.similarity_dock import SimilarityDock
 from filevoyager.preview_dock import PreviewDock
 from filevoyager.shortcuts import KeyboardShortcutsDialog, Shortcuts, install_item_shortcuts
 from filevoyager.item_actions import (
-    PackSettingsDialog, PackToFolderDialog, flatten_folders, join_to_folder, pack_to_folder,
+    PackSettingsDialog, PackToFolderDialog, TransferJob, flatten_folders, join_to_folder, pack_to_folder,
 )
 from filevoyager.folder_merge import FolderMerge
 from filevoyager.link_drag import LinkDrag
@@ -241,7 +241,7 @@ class ExplorerWindow(QMainWindow):
         self.tree_rename_action = self.tree_item_menu.addAction("Rename", self.rename_tree_item)
         self.tree_item_menu.addSeparator()
         self.tree_flatten_action = self.tree_item_menu.addAction("Flatten", lambda: self.start_item_action(
-            "Flattening selected folders…", flatten_folders, (self.tree_action_path,),
+            TransferJob("Flatten"), "Flattening selected folders…", flatten_folders, (self.tree_action_path,),
             refresh_paths=(self.tree_action_path,)))
         self.tree_pack_action = self.tree_item_menu.addAction("Pack to Folder…", lambda: self.show_pack_dialog(
             paths=(self.tree_action_path,)))
@@ -621,7 +621,7 @@ class ExplorerWindow(QMainWindow):
             if not copy and parent == Path(self.current_path) and not self.pending_restore:
                 self.capture_scroll()
                 self.pack_anchor = self.capture_pack_anchor(paths)
-            self.start_item_action("Packing selected items…", pack_to_folder, paths,
+            self.start_item_action(TransferJob("Pack to Folder"), "Packing selected items…", pack_to_folder, paths,
                                    destination, copy, self.folder_merge.ask_pack,
                                    refresh_paths=(parent, *paths, destination))
 
@@ -644,7 +644,7 @@ class ExplorerWindow(QMainWindow):
         dialog.accepted.connect(lambda: settings.setValue(
             "actions/join_folder_name", dialog.folder_name.text()))
         dialog.accepted.connect(lambda: self.start_item_action(
-            "Joining selected folder contents…", join_to_folder, paths,
+            TransferJob("Join to Folder"), "Joining selected folder contents…", join_to_folder, paths,
             parent / dialog.folder_name.text(), dialog.copy_mode.isChecked(),
             self.folder_merge.ask,
             refresh_paths=(parent, *paths, parent / dialog.folder_name.text())))
@@ -652,12 +652,12 @@ class ExplorerWindow(QMainWindow):
 
     def flatten_selection(self):
         paths = self.selected_item_paths()
-        self.start_item_action("Flattening selected folders…", flatten_folders,
+        self.start_item_action(TransferJob("Flatten"), "Flattening selected folders…", flatten_folders,
                                paths, refresh_paths=paths)
 
     def merge_renamed_folder(self, source, destination):
-        self.start_item_action("Merging folders…", self.folder_merge.merge, source, destination,
-                               refresh_paths=(Path(source).parent, destination))
+        self.start_item_action(TransferJob("Folder merge"), "Merging folders…", self.folder_merge.merge,
+                               source, destination, refresh_paths=(Path(source).parent, destination))
 
     def capture_pack_anchor(self, paths):
         view = self.views.currentWidget()
@@ -683,14 +683,17 @@ class ExplorerWindow(QMainWindow):
         # The move includes the end of the listing.
         return None, 0
 
-    def start_item_action(self, label, operation, *args, refresh_paths):
+    def start_item_action(self, job, label, operation, *args, refresh_paths):
+        self.activity.unwatch(self.action_job)
+        self.action_job = job
+        self.activity.watch(job)
         self.action_refresh_paths = {path_key(path) for path in refresh_paths}
         self.files.setReadOnly(True)
         self.preview_dock.set_item("")
-        self.action_future = self.action_executor.submit(execute_item_action, operation, args,
-                                                         self.action_refresh_paths, self.preview_dock.future)
+        job.begin(label)
+        self.action_future = job.submit(self.action_executor, execute_item_action, operation, args,
+                                        self.action_refresh_paths, self.preview_dock.future)
         self.file_clipboard.update()
-        self.action_job.begin(label)
         self.activity.refresh()
         self.update_item_actions()
         self.action_timer.start()
@@ -724,7 +727,10 @@ class ExplorerWindow(QMainWindow):
         if path_key(self.current_path) not in self.action_refresh_paths:
             self.update_preview_selection()
         self.action_refresh_paths.clear()
-        self.action_job.finish()
+        job = self.action_job
+        job.finish()
+        if isinstance(job, TransferJob) and (job.skipped or job.outcome != "Completed"):
+            result = f"{job.name} · {job.outcome} · {job.queue_summary()}"
         self.activity.notify("Action complete" if result is None else result, 60, 5)
 
     def navigate(self, path, history_position=None):

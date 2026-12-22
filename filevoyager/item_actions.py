@@ -1,7 +1,7 @@
-from itertools import islice
 import os
 from pathlib import Path
 import shutil
+from threading import Event
 
 from PySide6.QtCore import QEvent, QRegularExpression, QStringListModel, Qt, QTimer
 from PySide6.QtGui import QRegularExpressionValidator
@@ -10,17 +10,91 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from filevoyager.activity import Job, current_job
 
-def copy_item(source, destination, replace=False):
+
+class TransferJob(Job):
+    stop_only = True
+
+    def __init__(self, name):
+        super().__init__(name, 60, self)
+        self.cancel = Event()
+        self.completed = 0
+        self.skipped = 0
+        self.outcome = "Completed"
+
+    def queue_summary(self):
+        return f"{self.completed:,} completed · {self.skipped:,} skipped"
+
+    def finish(self):
+        self.ending = ""
+        super().finish(self.outcome)
+
+    def can_stop(self):
+        return not self.cancel.is_set() and self.sample[0] != "Waiting for conflict decision"
+
+    def stop(self):
+        self.ending = "Stopping"
+        self.cancel.set()
+
+
+def visit(source, step=""):
+    """Observe Stop only between filesystem operations, never during a file write."""
+    job = current_job.get()
+    if job is not None:
+        if job.cancel.is_set():
+            job.outcome = "Stopped"
+            return False
+        job.path = f"{step} {source}" if step else str(source)
+    return True
+
+
+def record_item(*, skipped=False):
+    job = current_job.get()
+    if job is not None:
+        if skipped:
+            job.skipped += 1
+        else:
+            job.completed += 1
+
+
+def selected_items(paths, stage):
+    job = current_job.get()
+    if job is not None:
+        job.report(stage, 0, len(paths))
+    for number, source in enumerate(paths, 1):
+        yield source
+        if job is not None:
+            job.report(stage, number, len(paths))
+
+
+def copy_item(source, destination, replace=False, *, move=False):
     if source.is_dir():
         destination.mkdir()
+        # A move may remove the link itself, never the contents of its target.
+        move_children = move and not source.is_symlink() and not source.is_junction()
+        empty = True
         with os.scandir(source) as entries:
             for entry in entries:
-                copy_item(Path(entry.path), destination / entry.name)
+                empty = False
+                child = Path(entry.path)
+                if not visit(child) or not copy_item(child, destination / entry.name, move=move_children):
+                    return False
+        if not visit(source):
+            return False
+        shutil.copystat(source, destination)
+        if move:
+            source.rmdir()
+        if empty:
+            record_item()
     else:
         with source.open("rb") as incoming, destination.open("wb" if replace else "xb") as outgoing:
             shutil.copyfileobj(incoming, outgoing)
-    shutil.copystat(source, destination)
+        shutil.copystat(source, destination)
+        if move:
+            source.unlink()
+        record_item()
+    return True
 
 
 def operation_prompt(ask):
@@ -42,7 +116,10 @@ def operation_prompt(ask):
 
 
 def transfer_item(source, destination, copy_mode, ask, confirm_folder=True):
+    if not visit(source):
+        return False
     if source == destination:
+        record_item(skipped=True)
         return True
     exists = destination.exists()
     if exists:
@@ -56,18 +133,15 @@ def transfer_item(source, destination, copy_mode, ask, confirm_folder=True):
         if answer == "cancel":
             return False
         if answer == "skip":
+            record_item(skipped=True)
             return True
     if copy_mode or source.stat().st_dev != destination.parent.stat().st_dev:
-        copy_item(source, destination, replace=exists)
-        if not copy_mode:
-            if source.is_dir():
-                shutil.rmtree(source)
-            else:
-                source.unlink()
-    elif exists:
+        return copy_item(source, destination, replace=exists, move=not copy_mode)
+    if exists:
         source.replace(destination)
     else:
         source.rename(destination)
+    record_item()
     return True
 
 
@@ -77,6 +151,8 @@ def transfer_contents(source, destination, copy_mode, ask, *, remove_source=Fals
             if not transfer_item(Path(entry.path), destination / entry.name, copy_mode, ask,
                                  confirm_folder=False):
                 return False
+    if not visit(source):
+        return False
     if remove_source:
         with os.scandir(source) as remaining:
             empty = next(remaining, None) is None
@@ -86,6 +162,8 @@ def transfer_contents(source, destination, copy_mode, ask, *, remove_source=Fals
 
 
 def prepare_destination(paths, destination, ask):
+    if not visit(destination, "Checking destination"):
+        return False
     if destination.is_dir():
         return ask(paths[0], destination, True) == "merge"
     destination.mkdir()
@@ -94,13 +172,15 @@ def prepare_destination(paths, destination, ask):
 
 def transfer_items(paths, destination, copy_mode, ask):
     ask = operation_prompt(ask)
-    for source in paths:
+    for source in selected_items(paths, "Items processed"):
         target = destination / source.name
         if copy_mode and source == target:
             stem, suffix = (source.name, "") if source.is_dir() else (source.stem, source.suffix)
             target = destination / f"{stem} - Copy{suffix}"
             number = 2
             while target.exists():
+                if not visit(source):
+                    return "Action stopped; remaining items kept in source"
                 target = destination / f"{stem} - Copy ({number}){suffix}"
                 number += 1
         if not transfer_item(source, target, copy_mode, ask):
@@ -111,8 +191,9 @@ def pack_to_folder(paths, destination, copy_mode, ask):
     ask = operation_prompt(ask)
     if not prepare_destination(paths, destination, ask):
         return "Action cancelled"
-    for source in paths:
+    for source in selected_items(paths, "Items processed"):
         if source == destination:
+            record_item(skipped=True)
             continue
         if not transfer_item(source, destination / source.name, copy_mode, ask):
             return "Action stopped; remaining items kept in source"
@@ -122,8 +203,11 @@ def join_to_folder(paths, destination, copy_mode, ask):
     ask = operation_prompt(ask)
     if not prepare_destination(paths, destination, ask):
         return "Action cancelled"
-    for folder in paths:
-        if folder != destination and not transfer_contents(folder, destination, copy_mode, ask):
+    for folder in selected_items(paths, "Source folders processed"):
+        if folder == destination:
+            record_item(skipped=True)
+            continue
+        if not visit(folder) or not transfer_contents(folder, destination, copy_mode, ask):
             return "Action stopped; remaining items kept in source"
 
 
@@ -131,25 +215,45 @@ def flatten_contents(folder, destination):
     with os.scandir(folder) as entries:
         for entry in entries:
             source = Path(entry.path)
+            if not visit(source, "Scanning"):
+                return False
             if entry.is_dir(follow_symlinks=False) and not source.is_junction():
-                flatten_contents(source, destination)
+                if not flatten_contents(source, destination) or not visit(source):
+                    return False
                 source.rmdir()
             elif folder != destination:
+                if not visit(source, "Moving"):
+                    return False
                 source.rename(destination / source.name)
+                record_item()
+    return True
 
 
 def flatten_folders(paths):
-    for folder in paths:
-        flatten_contents(folder, folder)
+    for folder in selected_items(paths, "Folders processed"):
+        if not visit(folder, "Scanning") or not flatten_contents(folder, folder):
+            return "Action stopped; remaining items kept in source"
 
 
 def pack_history(settings):
     return settings.value("actions/pack_folder_name", [], type=list)
 
 
-def pack_subfolders(parent, limit):
+def pack_subfolders(parent, limit, cancel):
+    job = current_job.get()
+    folders = []
+    if cancel.is_set():
+        return folders
     with os.scandir(parent) as entries:
-        return list(islice((entry.name for entry in entries if entry.is_dir()), limit))
+        for entry in entries:
+            if cancel.is_set():
+                break
+            if entry.is_dir():
+                folders.append(entry.name)
+                job.report("Scanning destinations", len(folders))
+                if len(folders) == limit:
+                    break
+    return folders
 
 
 class PackSettingsDialog(QDialog):
@@ -231,7 +335,12 @@ class PackToFolderDialog(QDialog):
         self.completer.activated[str].connect(self.folder_name.setText)
         self.folder_name.textEdited.connect(self.suggest)
         if limit:
-            self.scan = executor.submit(pack_subfolders, directory, limit)
+            self.scan_job = Job("Pack to Folder", 55)
+            self.parent().activity.watch(self.scan_job)
+            self.scan_job.begin("Scanning destinations", str(directory))
+            self.cancel_scan = Event()
+            self.scan = self.scan_job.submit(executor, pack_subfolders, directory, limit, self.cancel_scan)
+            self.finished.connect(self.end_scan)
             self.poll = QTimer(self)
             self.poll.timeout.connect(self.load_subfolders)
             self.poll.start(15)
@@ -244,11 +353,21 @@ class PackToFolderDialog(QDialog):
             return True
         return super().eventFilter(watched, event)
 
+    def end_scan(self):
+        if self.scan_job.active:
+            self.cancel_scan.set()
+            self.scan_job.finish("Superseded")
+            self.parent().activity.unwatch(self.scan_job)
+
     def load_subfolders(self):
         if not self.scan.done():
             return
         self.poll.stop()
         folders = self.scan.result()
+        if self.cancel_scan.is_set():
+            return
+        self.scan_job.finish()
+        self.parent().activity.unwatch(self.scan_job)
         known = {name.casefold() for name in self.recent}
         self.names.setStringList(self.recent + [name for name in folders if name.casefold() not in known])
         if self.isVisible() and self.folder_name.isModified() and self.folder_name.hasFocus():

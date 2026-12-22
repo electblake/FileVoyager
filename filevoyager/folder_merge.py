@@ -8,7 +8,8 @@ from threading import Event
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import QCheckBox, QMessageBox
 
-from filevoyager.item_actions import operation_prompt, transfer_contents
+from filevoyager.activity import current_job
+from filevoyager.item_actions import operation_prompt, transfer_contents, visit
 
 PACK_MERGE = "remembered/pack_merge"
 
@@ -49,6 +50,12 @@ class FolderMerge(QObject):
         return self.ask(source, destination, folder, remember_pack=folder)
 
     def ask(self, source, destination, folder, *, remember_pack=False):
+        if not visit(source):
+            return "cancel"
+        job = current_job.get()
+        if job is not None:
+            previous = job.sample
+            job.report("Waiting for conflict decision")
         question = MergeQuestion(
             source, destination, folder,
             datetime.fromtimestamp(source.stat().st_birthtime).strftime("%Y-%m-%d %I:%M %p"),
@@ -57,6 +64,12 @@ class FolderMerge(QObject):
         )
         self.question.emit(question)
         question.answered.wait()
+        if job is not None:
+            job.report(*previous)
+            if question.answer == "cancel":
+                job.outcome = "Cancelled"
+            if not visit(source):
+                return "cancel"
         return question.answer
 
     def show_question(self, question):

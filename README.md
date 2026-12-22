@@ -22,6 +22,10 @@ Choose **View → Activity** to open the bottom panel. FileVoyager remembers whe
 
 On the folder tree row, **Pause** lets the current branch finish and holds the remaining branches. **Resume** continues scanning. **Clear** removes waiting branches and lets the current scan finish. **Stop** cancels the scan and removes waiting branches. Stop is unavailable while applying changes. File list and navigation rows report progress only.
 
+**Copy**, **Move**, **Folder merge**, **Pack to Folder**, **Join to Folder** and **Flatten** each have a row in Activity. The progress bar tracks selected items or source folders when the total is known. The row shows the current path and counts completed and skipped transfers inside folders. A folder moved in one rename counts as one transfer. Pack also shows when it scans for destination suggestions.
+
+Choose **Stop** to finish the current item and leave the rest at the source. Completed changes stay in place. During a conflict, use the dialog to decide whether to continue. The Activity log keeps the outcome and counts.
+
 **Thumbnails** counts completed, active and waiting requests for the visible area and nearby items. Cached thumbnails need no work. **Pause** holds waiting requests until you choose **Resume**. **Clear** removes waiting requests and lets active ones finish. **Stop** also discards results from active requests, which can continue running in Windows.
 
 Masonry and orientation filters share one image dimensions scan. Its count includes cached dimensions. Sorting by **Length** counts only videos that need probing, then shows the final sort. **Preview** shows the latest selected item while loading its preview and reading properties. Playback time stays in Preview.

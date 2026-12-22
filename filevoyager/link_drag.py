@@ -9,7 +9,8 @@ from PySide6.QtCore import QEvent, QMimeData, QObject, QUrl, Qt
 from PySide6.QtGui import QDrag
 from PySide6.QtWidgets import QApplication
 from filevoyager.selection import selected_rows
-from filevoyager.item_actions import transfer_items
+from filevoyager.activity import Job
+from filevoyager.item_actions import TransferJob, transfer_items
 
 
 def create_shortcuts(paths, destination):
@@ -134,12 +135,12 @@ class LinkDrag(QObject):
                 event.accept()
                 if kind == QEvent.Type.Drop:
                     if action == Qt.DropAction.LinkAction:
-                        self.window.start_item_action("Creating shortcuts…", create_shortcuts,
+                        self.window.start_item_action(Job("Shortcuts", 60), "Creating shortcuts…", create_shortcuts,
                                                       self.drag_paths, Path(destination),
                                                       refresh_paths=(destination,))
                     else:
                         paths = tuple(Path(path) for path in self.drag_paths)
-                        self.window.start_item_action("Moving items…", transfer_items,
+                        self.window.start_item_action(TransferJob("Move"), "Moving items…", transfer_items,
                                                       paths, Path(destination), False, self.window.folder_merge.ask,
                                                       refresh_paths=(destination, *paths, *(path.parent for path in paths)))
             else:

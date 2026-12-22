@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added Activity rows for Copy, Move, folder merges, Pack to Folder, Join to Folder and Flatten with current paths, nested transfer counts and skipped items.
+- Showed when Pack scans for destinations and when a transfer waits for a conflict decision.
+- Added Stop between items and logged partial results so you can see what finished and what stayed at the source.
+
 ## [0.10.1] - 2026-12-21
 
 ### Changed

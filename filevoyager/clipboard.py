@@ -7,7 +7,7 @@ from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QStyle, QStyledItemDelegate
 
 from filevoyager.directory_tree import path_key
-from filevoyager.item_actions import transfer_items
+from filevoyager.item_actions import TransferJob, transfer_items
 from filevoyager.selection import selected_row_count, selected_rows
 
 
@@ -144,7 +144,8 @@ class FileClipboard(QObject):
         paths, cut = self.snapshot()
         self.pending = (paths, cut)
         self.window.start_item_action(
-            "Moving items…" if cut else "Copying items…", self.transfer, paths, destination, cut,
+            TransferJob("Move" if cut else "Copy"), "Moving items…" if cut else "Copying items…",
+            self.transfer, paths, destination, cut,
             refresh_paths=(destination, *paths, *(path.parent for path in paths)))
 
     def transfer(self, paths, destination, cut):
