@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-21
+
 ### Added
 
 - Added Activity rows for Copy, Move, folder merges, Pack to Folder, Join to Folder and Flatten with current paths, nested transfer counts and skipped items.

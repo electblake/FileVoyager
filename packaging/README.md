@@ -13,7 +13,7 @@ uv run --locked python -m unittest discover -s tests -v
 uv run python packaging\build.py 'C:\Users\shoji\AppData\Local\Programs\Inno Setup 6\ISCC.exe'
 ```
 
-Supply the actual installed compiler path. `pyproject.toml` supplies the wheel and installer version. `uv.lock` supplies all runtime versions and hashes. `uv export --locked` generates the installer requirements. The bootstrap zipapp contains only the installation script, platformdirs, and its license. Build products are ignored by Git. The output is `dist/installer/FileVoyager-Windows-x64-Setup-0.10.1.exe`.
+Supply the actual installed compiler path. `pyproject.toml` supplies the wheel and installer version. `uv.lock` supplies all runtime versions and hashes. `uv export --locked` generates the installer requirements. The bootstrap zipapp contains only the installation script, platformdirs, and its license. Build products are ignored by Git. The output is `dist/installer/FileVoyager-Windows-x64-Setup-0.11.0.exe`.
 
 ## Installation and updates
 
@@ -127,3 +127,5 @@ Release 0.9.0 adds the Activity dock and live status messages. All 176 tests pas
 Release 0.10.0 adds media progress to Activity. All 180 tests passed. The four media Activity tests also passed against the packaged wheel. A 10,040-entry Windows stress test exercised cold and warm thumbnails, Masonry, navigation and video duration sorting. All 38 Python modules, the icon and the bootstrap matched their sources. Inno Setup 6.7.3 compiled the Windows x64 installer with product version 0.10.0. The installer is unsigned. Setup was not run.
 
 Release 0.10.1 updates Masonry and the file toolbar. All 181 tests passed. Three toolbar and Masonry tests also passed against the packaged wheel. Native Windows checks covered 900 and 1,500 pixel windows with Select on and off. From all three Grid sizes, the rendered Masonry viewport matched manually choosing Large pixel for pixel. All 38 Python modules, the icon and the bootstrap matched their sources. Inno Setup 6.7.3 compiled the Windows x64 installer with product version 0.10.1. The installer is unsigned. Setup was not run.
+
+Release 0.11.0 adds file operation progress and Stop to Activity. All 187 tests passed. The six new transfer tests also passed against the packaged wheel. Native Windows checks verified Pack progress and Stop. An interrupted 2,048-file move between volumes left 150 files at the destination and 1,898 at the source. Moving the remainder reproduced the original files byte for byte. All 38 Python modules, the icon and the bootstrap matched their sources. Inno Setup 6.7.3 compiled the Windows x64 installer with product version 0.11.0. The installer is unsigned. Setup was not run.
