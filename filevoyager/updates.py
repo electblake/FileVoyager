@@ -13,6 +13,8 @@ from platformdirs import user_cache_path
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QProgressBar, QPushButton, QVBoxLayout
 
+from filevoyager.activity import Job
+
 
 RELEASE_URL = "https://api.github.com/repos/electblake/FileVoyager/releases/latest"
 
@@ -77,6 +79,7 @@ class UpdateDialog(QDialog):
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="updates")
         self.future = None
         self.operation = None
+        self.job = Job("Updates", 45)
         self.transferred = [0]
         self.timer = QTimer(self)
         self.timer.setInterval(50)
@@ -109,24 +112,38 @@ class UpdateDialog(QDialog):
         self.status.setText("Checking GitHub releases…")
         self.progress.setRange(0, 0)
         self.operation = "check"
+        self.job.begin("Checking GitHub releases")
         self.future = self.executor.submit(latest_release)
         self.timer.start()
 
     def download(self):
         self.check_button.setEnabled(False)
         self.download_button.setEnabled(False)
-        self.status.setText(f"Downloading FileVoyager {self.release_version}…")
-        self.progress.setRange(0, 1000)
-        self.progress.setValue(0)
         self.transferred[0] = 0
+        self.job.begin("Downloading bytes", self.asset["name"])
+        self.report_download()
         self.operation = "download"
         self.future = self.executor.submit(download_release, self.asset, self.transferred)
         self.timer.start()
 
+    def report_download(self):
+        received = self.transferred[0]
+        total = self.asset.get("size")
+        self.job.report("Downloading bytes", received, total)
+        if total is None:
+            self.progress.setRange(0, 0)
+            counts = f"{received:,} bytes"
+        else:
+            self.progress.setRange(0, 1000)
+            self.progress.setValue(received * 1000 // total)
+            counts = f"{received:,} / {total:,} bytes"
+        self.status.setText(f"Downloading FileVoyager {self.release_version} · {counts}")
+
     def poll(self):
+        finished = self.future.done()
         if self.operation == "download":
-            self.progress.setValue(self.transferred[0] * 1000 // self.asset["size"])
-        if not self.future.done():
+            self.report_download()
+        if not finished:
             return
         self.timer.stop()
         future = self.future
@@ -142,18 +159,23 @@ class UpdateDialog(QDialog):
                                   if asset["name"] == f"FileVoyager-Windows-x64-Setup-{self.release_version}.exe")
                 self.status.setText(f"FileVoyager {self.release_version} is available.")
                 self.download_button.setEnabled(True)
+                self.job.finish(f"Version {self.release_version} available")
             else:
                 self.status.setText("FileVoyager is up to date.")
+                self.job.finish("Up to date")
         else:
             self.installer = result
             self.status.setText("Download complete. Quit and install to update FileVoyager.")
             self.install_button.setEnabled(True)
+            self.job.finish("Download complete")
 
     def install(self):
         self.install_button.setEnabled(False)
         self.progress.setRange(0, 0)
         self.status.setText("Saving settings and closing. Setup will start after FileVoyager exits.")
+        self.job.begin("Scheduling installer", self.installer.name)
         install_after_exit(self.installer)
+        self.job.finish("Installer scheduled")
         self.accept()
         self.parentWidget().close()
 

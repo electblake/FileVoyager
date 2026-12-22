@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget,
 )
 
+from filevoyager.activity import Job
 from filevoyager.similarity_jobs import (
     AnalysisProgress, AnalysisSettings, analyze_folder,
 )
@@ -23,6 +24,8 @@ class SimilarityDock(QDockWidget):
     def __init__(self, load_thumbnail, parent=None):
         super().__init__("Media similarity", parent)
         self.load_thumbnail = load_thumbnail
+        self.job = Job("Similarity", 35, self)
+        self.job.stop_only = True
         self.setObjectName("imageSimilarityDock")
         self.folder = ""
         self.reference = None
@@ -81,7 +84,7 @@ class SimilarityDock(QDockWidget):
         self.compare_button.clicked.connect(lambda: self.start(self.reference))
         layout.addWidget(self.compare_button)
         self.cancel_button = QPushButton("Cancel analysis")
-        self.cancel_button.clicked.connect(self.cancel)
+        self.cancel_button.clicked.connect(self.stop)
         layout.addWidget(self.cancel_button)
         self.clear_button = QPushButton("Restore name order")
         self.clear_button.clicked.connect(self.clearRequested)
@@ -105,13 +108,14 @@ class SimilarityDock(QDockWidget):
         enabled = idle and bool(self.folder) and any(spin.value() != 0 for spin in self.weights)
         self.cluster_button.setEnabled(enabled)
         self.compare_button.setEnabled(enabled and self.reference is not None)
-        self.cancel_button.setEnabled(not idle and not self.cancel_event.is_set())
+        self.cancel_button.setEnabled(self.can_stop())
         self.clear_button.setEnabled(idle)
         self.parameters.setEnabled(idle)
         self.features.setEnabled(idle)
 
     def set_folder(self, path):
-        self.cancel()
+        self.stop()
+        self.job.finish("Superseded")
         self.folder = path
         self.set_selection(())
         self.status.setText("Ready" if self.future is None else "Cancelling previous folder analysis…")
@@ -126,26 +130,41 @@ class SimilarityDock(QDockWidget):
         self.cancel_event = Event()
         self.progress = AnalysisProgress()
         settings = AnalysisSettings(tuple(spin.value() for spin in self.weights), self.eps.value(), self.min_samples.value())
+        self.mode = "DBSCAN" if reference is None else f"Reference {Path(reference).name}"
+        self.job.begin(self.progress.state[0], self.folder)
         self.future = self.executor.submit(analyze_folder, self.folder, settings, reference,
                                            self.cancel_event, self.progress, self.load_thumbnail)
-        self.status.setText("Starting thumbnail analysis…")
+        self.status.setText(self.job.sample[0])
         self.progress_bar.setRange(0, 0)
         self.update_actions()
         self.timer.start()
 
-    def cancel(self):
+    def queue_summary(self):
+        return self.mode
+
+    def can_stop(self):
+        return self.future is not None and not self.cancel_event.is_set()
+
+    def stop(self):
         self.cancel_event.set()
         if self.future is not None:
+            self.job.ending = "Stopping"
             self.status.setText("Cancelling…")
         self.update_actions()
 
     def poll(self):
+        finished = self.future.done()
         stage, completed, total = self.progress.state
-        self.progress_bar.setRange(0, total)
-        self.progress_bar.setValue(completed)
+        if self.job.active:
+            self.job.report(stage, completed, total)
         if not self.cancel_event.is_set():
-            self.status.setText(f"{stage}: {completed:,} / {total:,}")
-        if not self.future.done():
+            if total is None:
+                self.status.setText(f"{stage} · {completed:,} found")
+            else:
+                self.progress_bar.setRange(0, total)
+                self.progress_bar.setValue(completed)
+                self.status.setText(f"{stage} · {completed:,} / {total:,}")
+        if not finished:
             return
         future = self.future
         self.future = None
@@ -156,6 +175,9 @@ class SimilarityDock(QDockWidget):
         self.update_actions()
         result = future.result()
         if self.cancel_event.is_set() or result is None:
+            self.job.ending = ""
+            self.job.finish("Stopped")
+            self.progress_bar.setValue(0)
             self.status.setText("Cancelled")
             return
         self.orderReady.emit(result)
@@ -166,8 +188,11 @@ class SimilarityDock(QDockWidget):
         else:
             self.status.setText(f"{len(result.paths):,} media items · {result.clusters:,} clusters · {result.noise:,} noise items")
 
+        self.job.finish(self.status.text())
+
     def shutdown(self):
         self.cancel_event.set()
+        self.job.finish("Stopped")
         self.timer.stop()
         self.executor.shutdown(wait=True, cancel_futures=False)
         if self.future is not None:

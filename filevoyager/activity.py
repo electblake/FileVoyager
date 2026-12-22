@@ -132,9 +132,9 @@ class QueueRow(QWidget):
             title += " · " + path
         self.label.setToolTip(title)
         if job.stop_only and path:
-            # The bar already shows the selection count. Keep nested counts and filename visible.
-            phase = job.sample[0] if total is None and not job.ending else job.ending
-            prefix = f"{job.name} · " + (f"{phase} · " if phase else "") + job.queue_summary() + " · "
+            # Elide the path first so stage and queue information stay visible.
+            phase = job.ending or job.sample[0]
+            prefix = f"{job.name} · {phase} · {job.controls.queue_summary()} · "
             metrics = self.label.fontMetrics()
             available = max(0, self.label.width() - metrics.horizontalAdvance(prefix))
             title = prefix + metrics.elidedText(path, Qt.TextElideMode.ElideMiddle, available)
@@ -144,6 +144,11 @@ class QueueRow(QWidget):
         self.elapsed.setText(f"{seconds // 60}:{seconds % 60:02}")
         if total is None:
             self.bar.setRange(0, 0)
+        elif total > 2_147_483_647:
+            # QProgressBar uses signed 32-bit values even when a download is larger.
+            self.bar.setRange(0, 1000)
+            self.bar.setValue(done * 1000 // total)
+            self.bar.setFormat(f"{done:,} / {total:,}  %p%")
         else:
             self.bar.setRange(0, max(total, 1))
             self.bar.setValue(done if total else 1)
@@ -235,10 +240,6 @@ class Activity(QDockWidget):
                 if job.priority >= priority:
                     priority = job.priority
                     message = job.display()[0]
-        if priority < 20:
-            media = self.parent().media_status()
-            if media:
-                message = media
         bar = self.window_status
         if message != bar.currentMessage():
             if message:

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added a Similarity row in Activity for media enumeration, thumbnail analysis, reference comparison and clustering. Stop cancels the same analysis shown in Media similarity.
+- Added update checks and installer download progress to Activity, including bytes received and the total size when available.
+
 ## [0.12.0] - 2026-12-21
 
 ### Added

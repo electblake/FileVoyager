@@ -17,7 +17,7 @@ class AnalysisSettings:
 
 @dataclass
 class AnalysisProgress:
-    state: tuple = ("Starting", 0, 0)
+    state: tuple = ("Enumerating media", 0, None)
 
 
 @dataclass(frozen=True)
@@ -38,29 +38,47 @@ def analyze_folder(folder, settings, reference, cancel, progress, load_thumbnail
         EUCLIDEAN_COMPARISON, VectorClusterer, dbscan_labels,
     )
 
+    media = []
     with os.scandir(folder) as entries:
-        paths = tuple(sorted((entry.path.replace("\\", "/") for entry in entries
-                              if Path(entry.name).suffix.lower() in MEDIA_SUFFIXES and entry.is_file()),
-                             key=lambda path: (path.casefold(), path)))
+        for entry in entries:
+            if cancel.is_set():
+                return None
+            if Path(entry.name).suffix.lower() in MEDIA_SUFFIXES and entry.is_file():
+                media.append(entry.path.replace("\\", "/"))
+                progress.state = ("Enumerating media", len(media), None)
+    if cancel.is_set():
+        return None
+    media.sort(key=lambda path: (path.casefold(), path))
+    paths = tuple(media)
+    del media
     if not paths:
         return AnalysisResult((), (), 0, 0, ())
     dimensions = sum(size for size, weight in zip((96, 48, 48, 21, 5, 1), settings.weights) if weight != 0)
     extractor = ImageFeatureExtractor("spectra.configured", dimensions,
                                      partial(extract_visual_features, feature_weights=settings.weights))
     vectors = np.empty((len(paths), dimensions), dtype=np.float64)
+    progress.state = ("Analyzing thumbnails", 0, len(paths))
     for index, path in enumerate(paths):
         if cancel.is_set():
             return None
-        progress.state = ("Analyzing thumbnails", index, len(paths))
         thumbnail = load_thumbnail(path, 128, 128).convertToFormat(QImage.Format.Format_RGB888)
         with Image.frombytes("RGB", (thumbnail.width(), thumbnail.height()),
                              bytes(thumbnail.constBits()), "raw", "RGB", thumbnail.bytesPerLine(), 1) as image:
             vectors[index] = extractor(image)
+        progress.state = ("Analyzing thumbnails", index + 1, len(paths))
     if cancel.is_set():
         return None
     if reference is not None:
         progress.state = ("Comparing media", 0, len(paths))
-        distances = EUCLIDEAN_COMPARISON(vectors[paths.index(reference)], vectors)
+        selected = vectors[paths.index(reference)]
+        distances = np.empty(len(paths), dtype=np.float64)
+        # Bound the temporary distance matrix and observe Stop between batches.
+        for start in range(0, len(paths), 512):
+            if cancel.is_set():
+                return None
+            end = min(start + 512, len(paths))
+            distances[start:end] = EUCLIDEAN_COMPARISON(selected, vectors[start:end])
+            progress.state = ("Comparing media", end, len(paths))
         order = np.argsort(distances, kind="stable")
         return AnalysisResult(paths, tuple(int(i) for i in order), 0, 0, tuple(distances))
     progress.state = ("Clustering media", 0, len(paths))

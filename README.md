@@ -30,6 +30,10 @@ Choose **Stop** to finish the current item and leave the rest at the source. Com
 
 Masonry and orientation filters share one image dimensions scan. Its count includes cached dimensions. Sorting by **Length** counts only videos that need probing, then shows the final sort. **Preview** shows the latest selected item while loading its preview and reading properties. Playback time stays in Preview.
 
+**Similarity** tracks media enumeration, thumbnail analysis and either reference comparison or clustering. Choose **Stop** in Activity or **Cancel analysis** in Media similarity to stop the same job. Changing folders discards the previous analysis.
+
+**Updates** shows release checks and download progress from **Help → Check for updates…**. The byte count appears as the installer downloads. Choose **Quit and install** in the update dialog when the download finishes.
+
 **Follow** scrolls to new messages. Turn it off to read earlier entries. **Copy logs** copies the retained session log, up to 2,000 lines. **Clear logs** clears the panel without changing running work or the log file.
 
 ## Browse and preview

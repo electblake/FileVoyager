@@ -208,7 +208,7 @@ class ExplorerWindow(QMainWindow):
         self.activity.hide()
         for job in (self.navigation_job, self.files.list_job, self.files.length_job,
                     self.folders.job, self.action_job, self.thumbnails.job,
-                    self.model.dimension_job, self.preview_dock.job):
+                    self.model.dimension_job, self.preview_dock.job, self.similarity_dock.job):
             self.activity.watch(job)
         self.update_dialog = None
         self.explorer_install_dialog = None
@@ -342,6 +342,9 @@ class ExplorerWindow(QMainWindow):
         if self.update_dialog is not None:
             self.update_dialog.deleteLater()
         self.update_dialog = UpdateDialog(self)
+        job = self.update_dialog.job
+        self.activity.watch(job)
+        self.update_dialog.finished.connect(lambda: self.activity.unwatch(job))
         self.update_dialog.open()
 
     def show_explorer_install(self):
@@ -984,12 +987,6 @@ class ExplorerWindow(QMainWindow):
         self.select_none_action.setEnabled(selected > 0)
         self.invert_action.setEnabled(loaded and count > 0)
         self.status.setText(f"{count:,} items   ·   {selected:,} selected")
-
-    def media_status(self):
-        dock = self.similarity_dock
-        if dock.future is not None:
-            return dock.status.text()
-        return ""
 
     def update_preview_selection(self, *args):
         if self.action_future is not None:
