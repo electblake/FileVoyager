@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-21
+
 ### Changed
 
 - Aligned selection and sorting controls on the left and view and filter controls on the right in two rows above the file list.
