@@ -13,11 +13,12 @@ from PySide6.QtGui import QPixmap
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
-    QDockWidget, QFormLayout, QHBoxLayout, QLabel, QScrollArea, QSlider,
+    QDockWidget, QFormLayout, QHBoxLayout, QLabel, QScrollArea,
     QStackedWidget, QStyle, QToolButton, QVBoxLayout, QWidget,
 )
 
 from filevoyager.activity import Job
+from filevoyager.filmstrip import VideoSlider
 from filevoyager.models import MEDIA_SUFFIXES, VIDEO_SUFFIXES
 
 
@@ -114,7 +115,7 @@ class PreviewDock(QDockWidget):
         self.play_button = QToolButton()
         self.play_button.clicked.connect(self.toggle_playback)
         controls_layout.addWidget(self.play_button)
-        self.seek_slider = QSlider(Qt.Orientation.Horizontal)
+        self.seek_slider = VideoSlider(self.player)
         self.seek_slider.setAccessibleName("Video position")
         self.seek_slider.setToolTip("Seek video")
         self.seek_slider.setTracking(False)
@@ -203,7 +204,7 @@ class PreviewDock(QDockWidget):
 
     def update_duration(self, duration):
         with QSignalBlocker(self.seek_slider):
-            self.seek_slider.setRange(0, duration)
+            self.seek_slider.set_video(self.player.source().toLocalFile(), duration)
 
     def update_position(self, position):
         if not self.seek_slider.isSliderDown():
@@ -238,6 +239,7 @@ class PreviewDock(QDockWidget):
 
     def pause_when_hidden(self, visible):
         self.suspended = not visible
+        self.seek_slider.set_preview_visible(visible)
         if visible:
             if self.pending is not None:
                 self.debounce.start()
@@ -275,6 +277,7 @@ class PreviewDock(QDockWidget):
             self.dispatch()
 
     def shutdown(self):
+        self.seek_slider.shutdown()
         self.job.finish("Stopped")
         self.player.stop()
         self.player.setSource(QUrl())

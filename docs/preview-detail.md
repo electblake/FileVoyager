@@ -14,8 +14,21 @@ present. Non-media selections show file properties without a media thumbnail.
 Video selections also show a small Play/Pause button and a seek slider below the
 preview. Play or seek replaces the poster with inline video in the same area.
 Seeking while paused displays the chosen frame without starting playback.
-Dragging commits a seek on release; arrow keys seek by one second and page keys
-by five seconds. The slider follows playback except while being dragged.
+The standard slider seeks on release. Arrow keys seek by one second and page
+keys by five seconds. The slider follows playback except while being dragged.
+
+View → Filmstrip Scrubber replaces the standard track with a row of thumbnails.
+The setting starts off and persists across sessions. Click or drag anywhere on
+the strip to seek continuously, even before the frames arrive. The white line
+shows playback position. Switching the option leaves playback unchanged.
+
+The strip targets one sample per five seconds, with up to four samples for
+very short videos and a maximum of 16. Narrow docks use a subset of the same
+timestamps. The background worker runs one below-normal-priority FFmpeg
+process at a time, seeking directly to each sample independently of playback.
+The strip retains up to 16 RGB thumbnails at 160 × 90 (675 KiB of pixels).
+Hiding Preview, changing files or switching the option off cancels the active
+extraction and clears the samples.
 Hiding the dock pauses playback. Changing selection, clearing it, navigating,
 or closing the window stops playback and releases the media source.
 
@@ -60,3 +73,20 @@ An absent optional property is omitted from the form.
   This benchmark uses synthetic thumbnails and no selected preview. It measures
   the surrounding browser, not native preview throughput or cold Shell-cache
   performance; first navigation does not mean a flushed OS cache.
+
+## Filmstrip playback measurements
+
+Windows, 2026-12-22. A 1080-pixel Preview dock played a ten-minute 320 × 180
+MPEG-4 test pattern at 10 fps from the midpoint. Each run measured five seconds
+after playback warmed up. The enabled run included loading all 16 samples
+in 1.13 seconds. A Windows job object counted the app and FFmpeg child
+processes together. CPU is relative to one core. Memory is peak private commit
+over the process lifetime.
+
+| Filmstrip | Frames delivered | p95 frame interval | p95 10 ms UI timer interval | CPU | Peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Off | 49 | 109.8 ms | 16.7 ms | 4.7% | 1265 |
+| On | 50 | 110.7 ms | 17.1 ms | 24.4% | 1292 |
+
+This single comparison measures sampling during playback. Costs vary with
+resolution, codec, keyframe spacing and storage.

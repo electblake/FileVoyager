@@ -225,6 +225,12 @@ class ExplorerWindow(QMainWindow):
         self.enable_faces = view_menu.addAction("Enable face detection")
         self.enable_faces.setCheckable(True)
         self.enable_faces.setChecked(self.preferences.settings.value("detection/enabled", False, type=bool))
+        self.filmstrip = view_menu.addAction("Filmstrip Scrubber")
+        self.filmstrip.setCheckable(True)
+        self.filmstrip.setChecked(self.preferences.settings.value("preview/filmstrip", False, type=bool))
+        self.preview_dock.seek_slider.set_filmstrip(self.filmstrip.isChecked())
+        self.filmstrip.toggled.connect(self.preview_dock.seek_slider.set_filmstrip)
+        self.filmstrip.toggled.connect(lambda enabled: self.preferences.settings.setValue("preview/filmstrip", enabled))
         view_menu.addSeparator()
         for dock in (self.preview_dock, self.similarity_dock, self.activity):
             view_menu.addAction(dock.toggleViewAction())

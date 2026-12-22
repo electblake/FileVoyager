@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added View → Filmstrip Scrubber to seek through video thumbnails in Preview. It starts off and remembers your choice across sessions.
+
 ## [0.14.1] - 2026-12-22
 
 ### Added
