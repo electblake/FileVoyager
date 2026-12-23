@@ -474,6 +474,7 @@ class ExplorerWindow(QMainWindow):
         )):
             row = QHBoxLayout()
             row.setSpacing(2 if index == 0 else 4)
+            row.setContentsMargins(0, 4 if index == 0 else 0, 0, 5)
             for control in left:
                 row.addWidget(control, 0, Qt.AlignmentFlag.AlignVCenter)
             row.addStretch()
@@ -528,6 +529,18 @@ class ExplorerWindow(QMainWindow):
         self.unpack_action.setToolTip("Move contents up one level and remove the empty folders")
         self.join_action = toolbar.addAction("Join to Folder…", self.show_join_dialog)
         self.join_action.setToolTip("Move or copy the contents of selected folders into one new folder")
+        toolbar.setStyleSheet("""
+            QToolBar { padding: 0; spacing: 2px; border: none; }
+            QToolButton { padding: 3px 1px; }
+            QToolButton:enabled:hover { border: 1px solid palette(highlight); border-radius: 3px; }
+            QToolButton:focus { border: 2px solid palette(highlight); border-radius: 3px; }
+            QToolButton:pressed { background: palette(highlight); color: palette(highlighted-text); }
+        """)
+        for action in toolbar.actions():
+            button = toolbar.widgetForAction(action)
+            # Keep the native button frame visible even before hover.
+            button.setAutoRaise(False)
+            button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.shortcuts.add("pack", "Pack to Folder", "", self.pack_action)
         self.shortcuts.add("join", "Join to Folder", "", self.join_action)
         self.shortcuts.add("flatten", "Flatten", "", self.flatten_action)

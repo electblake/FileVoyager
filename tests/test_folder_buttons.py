@@ -3,7 +3,7 @@ from threading import Event
 from unittest.mock import patch
 from _winapi import CreateJunction
 
-from PySide6.QtCore import QItemSelectionModel, QSettings, Qt
+from PySide6.QtCore import QItemSelectionModel, QPoint, QRect, QSettings, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QMessageBox, QToolBar
 
@@ -84,6 +84,75 @@ class FolderButtonTests(QtCase):
             w.pack_dialog.reject()
             w.selection.clearSelection()
             self.assertFalse(w.pack_action.isEnabled())
+
+    def test_folder_buttons_stay_above_populated_grid_and_accept_edge_clicks(self):
+        for number in range(80):
+            (self.folder / f"photo-{number}.png").touch()
+        self.open_window()
+        w = self.w
+        w.view_mode.setCurrentText("Grid")
+        self.wait_for(lambda: not w.pending_restore and w.grid.verticalScrollBar().maximum() > 0)
+        self.select(self.album)
+        actions = (w.pack_action, w.flatten_action, w.unpack_action, w.join_action)
+        buttons = [self.toolbar.widgetForAction(action) for action in actions]
+        browser = w.views.parentWidget()
+        viewport = w.grid.viewport()
+        for width, checked in ((760, True), (1500, False), (900, True), (760, False)):
+            w.resize(width, 680)
+            w.select_mode.setChecked(checked)
+            QTest.qWait(35)
+            self.assertEqual(w.width(), width)
+            for offset in (0, 75):
+                w.grid.verticalScrollBar().setValue(offset)
+                QTest.qWait(20)
+                visible = QRect(viewport.mapTo(browser, QPoint()), viewport.size())
+                self.assertLess(w.size_filter.geometry().bottom(), w.views.y())
+                for button in buttons:
+                    bounds = QRect(button.mapTo(browser, QPoint()), button.size())
+                    self.assertFalse(button.autoRaise())
+                    self.assertTrue(button.isVisible() and button.isEnabled())
+                    self.assertTrue(browser.rect().contains(bounds))
+                    self.assertLess(bounds.bottom(), w.views.y())
+                    self.assertFalse(bounds.intersects(visible))
+                    self.assertEqual(button.focusPolicy(), Qt.FocusPolicy.StrongFocus)
+                    for point in (QPoint(3, 3), button.rect().bottomRight() - QPoint(3, 3)):
+                        self.assertIs(browser.childAt(bounds.topLeft() + point), button)
+        pack = buttons[0]
+        QTest.mouseClick(pack, Qt.MouseButton.LeftButton, pos=QPoint(3, 3))
+        self.assertTrue(w.pack_dialog.isVisible())
+        w.pack_dialog.reject()
+
+    def test_button_frames_and_interaction_states(self):
+        self.open_window()
+        self.select(self.album)
+        w = self.w
+        w.grid.setFocus()
+        for action in (w.pack_action, w.flatten_action, w.unpack_action, w.join_action):
+            button = self.toolbar.widgetForAction(action)
+            QTest.mouseMove(self.toolbar, QPoint(0, 0))
+            w.select_mode.setFocus()
+            QTest.qWait(20)
+            resting = button.grab().toImage()
+            # Sample a blank vertical slice inside the left padding, away from text.
+            edge = round(3 * resting.devicePixelRatio())
+            self.assertGreater(len({resting.pixel(edge, y) for y in range(resting.height())}), 1)
+            button.setFocus(Qt.FocusReason.TabFocusReason)
+            self.assertTrue(button.hasFocus())
+            focused = button.grab().toImage()
+            w.select_mode.setFocus()
+            QTest.mouseMove(button, button.rect().center())
+            QTest.qWait(20)
+            hovered = button.grab().toImage()
+            QTest.mousePress(button, Qt.MouseButton.LeftButton, pos=QPoint(3, 3))
+            self.assertTrue(button.isDown())
+            pressed = button.grab().toImage()
+            QTest.mouseRelease(button, Qt.MouseButton.LeftButton, pos=QPoint(-5, -5))
+            w.selection.clearSelection()
+            self.assertFalse(button.isEnabled())
+            disabled = button.grab().toImage()
+            states = [resting, focused, hovered, pressed, disabled]
+            self.assertEqual(len({bytes(image.constBits()) for image in states}), 5, action.text())
+            self.select(self.album)
 
     def test_unpack_moves_one_level_refreshes_and_removes_empty_sources(self):
         (self.album / "Day1/Camera").mkdir(parents=True)
