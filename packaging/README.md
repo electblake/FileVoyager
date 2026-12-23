@@ -13,7 +13,7 @@ uv run --locked python -m unittest discover -s tests -v
 uv run python packaging\build.py 'C:\Users\shoji\AppData\Local\Programs\Inno Setup 6\ISCC.exe'
 ```
 
-Supply the actual installed compiler path. `pyproject.toml` supplies the wheel and installer version. `uv.lock` supplies all runtime versions and hashes. `uv export --locked` generates the installer requirements. The bootstrap zipapp contains only the installation script, platformdirs, and its license. Build products are ignored by Git. The output is `dist/installer/FileVoyager-Windows-x64-Setup-0.15.1.exe`.
+Supply the actual installed compiler path. `pyproject.toml` supplies the wheel and installer version. `uv.lock` supplies all runtime versions and hashes. `uv export --locked` generates the installer requirements. The bootstrap zipapp contains only the installation script, platformdirs, and its license. Build products are ignored by Git. The output is `dist/installer/FileVoyager-Windows-x64-Setup-0.15.2.exe`.
 
 ## Installation and updates
 
@@ -142,3 +142,5 @@ Release 0.14.1 adds Without Faces and renames With Faces to Faces. All 205 tests
 Release 0.15.0 adds an optional filmstrip scrubber in Preview. All 210 tests passed. Ten Preview and filmstrip tests passed against the packaged wheel. Windows checks covered two-frame and three-second clips, a ten-minute video, seeking, resizing, toggling and cancellation. All 41 Python modules, the icon, model, license and bootstrap matched their sources. Inno Setup 6.7.3 compiled the Windows x64 installer with product version 0.15.0. The installer is unsigned. Setup was not run.
 
 Release 0.15.1 updates Windows icon references. All 211 selected tests passed, including five packaging tests. The test that writes temporary registry keys was excluded. All six embedded icon sizes, 41 Python modules, the wheel icon, model, license and bootstrap matched their sources. Inno Setup 6.7.3 compiled the Windows x64 installer with product version 0.15.1. The installer is unsigned. Release Setup was not run. Live upgrade, reinstall and Windows UI checks remain unverified.
+
+Release 0.15.2 restores visible folder action buttons. All 213 selected tests passed. The test that writes temporary registry keys was excluded. All 33 folder button and item action tests passed against the packaged wheel. Offscreen before and after screenshots covered 760 to 1,500 pixels at 100%, 150% and 200% scaling. The four actions were tested on disposable folders. All 41 Python modules, installer icon sizes, wheel icon, model, license and bootstrap matched their sources. Inno Setup 6.7.3 compiled the Windows x64 installer with product version 0.15.2. The installer is unsigned. Setup was not run.

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.2] - 2026-12-23
+
 ### Fixed
 
 - Restored visible button borders for Pack to Folder, Flatten, Unpack and Join to Folder and added space between the controls and the file view.
