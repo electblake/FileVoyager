@@ -6,10 +6,10 @@ from pathlib import Path
 import subprocess
 
 from PySide6.QtCore import QDir, QEvent, QItemSelection, QItemSelectionModel, QSignalBlocker, QTimer, Qt
-from PySide6.QtGui import QAction, QActionGroup
+from PySide6.QtGui import QAction, QActionGroup, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView, QHBoxLayout, QCheckBox, QComboBox, QHeaderView, QInputDialog, QLabel, QLineEdit,
-    QMainWindow, QMenu, QSizePolicy, QSplitter, QStackedWidget, QStyle, QTableView, QToolBar, QTreeView,
+    QMainWindow, QMenu, QProxyStyle, QSizePolicy, QSplitter, QStackedWidget, QStyle, QTableView, QToolBar, QTreeView,
     QVBoxLayout, QWidget,
 )
 
@@ -51,6 +51,30 @@ def execute_item_action(operation, args, refresh_paths, preview_future):
         preview_future.result()
     result = operation(*args)
     return result, {path for path in refresh_paths if Path(path).is_dir()}
+
+
+class FolderButtonStyle(QProxyStyle):
+    """Keep the native tool button face and outline interactive states in the active theme."""
+
+    def sizeFromContents(self, kind, option, size, widget=None):
+        hint = super().sizeFromContents(kind, option, size, widget)
+        if kind == QStyle.ContentsType.CT_ToolButton:
+            hint.setHeight(hint.height() + 4)
+            hint.setWidth(hint.width() - 1)
+        return hint
+
+    def drawComplexControl(self, control, option, painter, widget=None):
+        super().drawComplexControl(control, option, painter, widget)
+        state = option.state
+        if control != QStyle.ComplexControl.CC_ToolButton or not state & QStyle.StateFlag.State_Enabled:
+            return
+        if state & (QStyle.StateFlag.State_HasFocus | QStyle.StateFlag.State_MouseOver):
+            width = 2 if state & QStyle.StateFlag.State_HasFocus else 1
+            painter.save()
+            painter.setPen(QPen(option.palette.highlight(), width))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(option.rect.adjusted(1, 1, -2, -2), 2, 2)
+            painter.restore()
 
 
 class SelectionBar(QToolBar):
@@ -529,16 +553,13 @@ class ExplorerWindow(QMainWindow):
         self.unpack_action.setToolTip("Move contents up one level and remove the empty folders")
         self.join_action = toolbar.addAction("Join to Folder…", self.show_join_dialog)
         self.join_action.setToolTip("Move or copy the contents of selected folders into one new folder")
-        toolbar.setStyleSheet("""
-            QToolBar { padding: 0; spacing: 2px; border: none; }
-            QToolButton { padding: 3px 1px; }
-            QToolButton:enabled:hover { border: 1px solid palette(highlight); border-radius: 3px; }
-            QToolButton:focus { border: 2px solid palette(highlight); border-radius: 3px; }
-            QToolButton:pressed { background: palette(highlight); color: palette(highlighted-text); }
-        """)
+        toolbar.layout().setSpacing(2)
+        button_style = FolderButtonStyle()
+        button_style.setParent(toolbar)
         for action in toolbar.actions():
             button = toolbar.widgetForAction(action)
             # Keep the native button frame visible even before hover.
+            button.setStyle(button_style)
             button.setAutoRaise(False)
             button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.shortcuts.add("pack", "Pack to Folder", "", self.pack_action)
