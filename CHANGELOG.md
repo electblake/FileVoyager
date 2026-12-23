@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Updated Windows Search, desktop shortcuts and Installed apps to use the current FileVoyager icon after installation, upgrades and reinstalls.
+
 ## [0.15.0] - 2026-12-22
 
 ### Added

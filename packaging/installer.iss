@@ -1,5 +1,9 @@
 #define MyAppName "FileVoyager"
 #define MyAppId "FileVoyager.Desktop"
+#define IconSource "..\filevoyager\FileVoyager.ico"
+; Give changed artwork a new Shell cache key, including same-version builds.
+#define IconName "FileVoyager-" + GetSHA256OfFile(SourcePath + IconSource) + ".ico"
+#define IconPath "{app}\" + IconName
 #define MyStageDir "..\build\installer"
 
 [Setup]
@@ -15,7 +19,8 @@ ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
 OutputDir=..\dist\installer
 OutputBaseFilename=FileVoyager-Windows-x64-Setup-{#MyAppVersion}
-UninstallDisplayIcon={app}\runtime\tools\python.exe
+SetupIconFile={#IconSource}
+UninstallDisplayIcon={#IconPath}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -24,6 +29,7 @@ SetupLogging=yes
 ArchiveExtraction=full
 
 [Files]
+Source: "{#IconSource}"; DestDir: "{app}"; DestName: "{#IconName}"; Flags: ignoreversion
 Source: "https://api.nuget.org/v3-flatcontainer/python/3.12.10/python.3.12.10.nupkg"; DestDir: "{app}\runtime"; DestName: "python.zip"; ExternalSize: 39200793; Hash: "0eb85c2dfccccf1b17352de4c397f69194035b7d37149eacc16f1147d93de3b8"; Flags: external download extractarchive ignoreversion recursesubdirs createallsubdirs
 Source: "{#MyStageDir}\bootstrap.pyz"; DestDir: "{app}"; Flags: ignoreversion
 Source: "https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-full_build-shared.zip"; DestDir: "{app}"; DestName: "ffmpeg.zip"; ExternalSize: 99899672; Hash: "8d31e162f1616e37aab3fa2db991b97e1b8dbeb1c8465fd81a81be16ff91b328"; Flags: external download ignoreversion deleteafterinstall
@@ -37,8 +43,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "explorer"; Description: "Install in File Explorer"; GroupDescription: "Context menus:"; Flags: unchecked checkedonce
 
 [Icons]
-Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\runtime\tools\pythonw.exe"; Parameters: "-I ""{app}\bootstrap.pyz"" run"; WorkingDir: "{app}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\runtime\tools\pythonw.exe"; Parameters: "-I ""{app}\bootstrap.pyz"" run"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autoprograms}\{#MyAppName}"; IconFilename: "{#IconPath}"; Filename: "{app}\runtime\tools\pythonw.exe"; Parameters: "-I ""{app}\bootstrap.pyz"" run"; WorkingDir: "{app}"
+Name: "{autodesktop}\{#MyAppName}"; IconFilename: "{#IconPath}"; Filename: "{app}\runtime\tools\pythonw.exe"; Parameters: "-I ""{app}\bootstrap.pyz"" run"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\runtime\tools\pythonw.exe"; Parameters: "-I ""{app}\bootstrap.pyz"" run"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent; Check: BootstrapSucceeded
@@ -47,8 +53,25 @@ Filename: "{app}\runtime\tools\pythonw.exe"; Parameters: "-I ""{app}\bootstrap.p
 Type: filesandordirs; Name: "{app}\runtime"
 
 [Code]
+const
+  SHCNE_UPDATEITEM = $00002000;
+  SHCNF_PATHW = $0005;
+
 var
   BootstrapExitCode: Integer;
+
+procedure SHChangeNotify(EventID, Flags: LongWord; Path: String; Reserved: LongWord);
+  external 'SHChangeNotify@shell32.dll stdcall';
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+  begin
+    SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, ExpandConstant('{autoprograms}\{#MyAppName}.lnk'), 0);
+    if WizardIsTaskSelected('desktopicon') then
+      SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, ExpandConstant('{autodesktop}\{#MyAppName}.lnk'), 0);
+  end;
+end;
 
 procedure RunBootstrap(const Action: String);
 begin

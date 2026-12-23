@@ -59,6 +59,35 @@ class PackagingTests(unittest.TestCase):
             self.assertFalse(state["ffmpeg"].exists())
             self.assertEqual(preferences.read_text(), "keep preferences")
 
+    def test_shell_icons_use_current_artwork_on_every_install(self):
+        root = Path(__file__).resolve().parents[1]
+        script = (root / "packaging/installer.iss").read_text()
+        self.assertIn(r'#define IconSource "..\filevoyager\FileVoyager.ico"', script)
+        self.assertIn('GetSHA256OfFile(SourcePath + IconSource)', script)
+        self.assertIn(r'#define IconPath "{app}\" + IconName', script)
+        self.assertIn('SetupIconFile={#IconSource}', script)
+        self.assertIn('UninstallDisplayIcon={#IconPath}', script)
+        files = script.split("[Files]")[1].split("[Tasks]")[0]
+        self.assertIn('Source: "{#IconSource}"; DestDir: "{app}"; DestName: "{#IconName}"; Flags: ignoreversion',
+                      files.splitlines())
+
+    def test_shortcuts_keep_launcher_and_refresh_only_selected_icons(self):
+        script = (Path(__file__).resolve().parents[1] / "packaging/installer.iss").read_text()
+        icons = script.split("[Icons]")[1].split("[Run]")[0].strip().splitlines()
+        self.assertEqual(len(icons), 2)
+        self.assertIn('Flags: unchecked', next(line for line in script.splitlines()
+                                              if line.startswith('Name: "desktopicon";')))
+        for folder in ("autoprograms", "autodesktop"):
+            path = "{" + folder + r"}\{#MyAppName}"
+            link = next(line for line in icons if line.startswith(f'Name: "{path}";'))
+            self.assertIn('IconFilename: "{#IconPath}"', link)
+            self.assertIn(r'Filename: "{app}\runtime\tools\pythonw.exe"', link)
+            self.assertIn(r'Parameters: "-I ""{app}\bootstrap.pyz"" run"', link)
+            self.assertEqual("Tasks: desktopicon" in link, folder == "autodesktop")
+            self.assertIn(f"SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, ExpandConstant('{path}.lnk'), 0)", script)
+        self.assertIn("if CurStep = ssPostInstall then", script)
+        self.assertRegex(script, r"if WizardIsTaskSelected\('desktopicon'\) then\s+SHChangeNotify\([^\n]+autodesktop")
+
     def test_explorer_task_is_opt_in_and_independent_of_desktop_icon(self):
         script = (Path(__file__).resolve().parents[1] / "packaging/installer.iss").read_text()
         tasks = script.split("[Tasks]")[1].split("[Icons]")[0]
